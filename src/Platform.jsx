@@ -79,7 +79,9 @@ function Details({property,mode,go}) {
       <div><dt>Year built</dt><dd>{property.built}</dd></div></dl>
     <div className="property-actions">
       {mode!=='interior' && property.interiorModel && <button className="platform-primary" onClick={()=>go('interior')}><Layers3 size={17}/> Explore Interior</button>}
-      {mode!=='exterior' && property.exterior && <button className="platform-secondary" onClick={()=>go('exterior')}><Building2 size={17}/> Explore Building</button>}
+      {property.exterior && <button className="platform-secondary" onClick={()=>go(mode==='exterior' ? 'map' : 'exterior')}>
+        {mode==='exterior' ? <><MapPin size={17}/> Show on map</> : <><Building2 size={17}/> Explore Building</>}
+      </button>}
     </div>
     <a className="source-link" href={property.source} target="_blank" rel="noreferrer">{property.association} <ArrowUpRight size={13}/></a>
     {property.floorPlan && <a className="source-link" href={property.floorPlan} target="_blank" rel="noreferrer">{property.floorPlanLabel} <ArrowUpRight size={13}/></a>}
@@ -158,8 +160,7 @@ function Explorer({data,back}) {
 
   const matches = data.properties.filter(item=>`${item.name} ${item.address} ${item.area}`.toLowerCase().includes(search.toLowerCase().trim()))
   function go(next) {
-    if(next!=='map') setDetails(false)
-    if(next==='map' && selected) setDetails(true)
+    setDetails(next==='exterior' || (next==='map' && Boolean(selected)))
     setNeighbourhood(false)
     setGoogleNearby(false)
     setMode(next)
@@ -196,14 +197,14 @@ function Explorer({data,back}) {
       <div className="explorer-tabs" aria-label="Environment">
         <button aria-label="Globe" aria-pressed={mode==='map'} onClick={showPortfolio}><Globe2 size={16}/> Portfolio</button>
         <button aria-label="Neighbourhood" aria-pressed={neighbourhood} onClick={openNeighbourhood}><MapPinned size={16}/> Neighbourhood</button>
-        {local && <button aria-label="Return to map" onClick={()=>go('map')} className="back-map"><ArrowLeft size={16}/> Return to map</button>}
+        {interior && <button aria-label="Return to map" onClick={()=>go('map')} className="back-map"><ArrowLeft size={16}/> Return to map</button>}
       </div>
       <div className="explorer-header-actions">
         {document.fullscreenEnabled && <button aria-label={full?'Exit full screen':'Full screen'} onClick={()=>{(full?document.exitFullscreen():document.querySelector('.explorer').requestFullscreen()).catch(()=>{})}}>{full?<Minimize size={17}/>:<Maximize size={17}/>}</button>}
-        {local && <button aria-label="Details" aria-expanded={details} onClick={()=>setDetails(!details)}><Building2 size={17}/><span>Details</span></button>}
+        {interior && <button aria-label="Details" aria-expanded={details} onClick={()=>setDetails(!details)}><Building2 size={17}/><span>Details</span></button>}
       </div>
     </header>
-    <div className={`explorer-workspace ${local ? 'is-local' : ''}`}>
+    <div className={`explorer-workspace ${interior ? 'is-local' : ''}`}>
     <div className={`explorer-stage ${local ? 'local-mode' : ''} ${interior ? 'interior-active' : mode==='exterior' ? 'exterior-active' : ''}`}>
       <Suspense fallback={<div className="map-status" role="status">Preparing the exploration environment…</div>}>
         {!issue && <div className="explorer-map-frame">
@@ -237,12 +238,12 @@ function Explorer({data,back}) {
           <button key={key} aria-pressed={basemap===key} onClick={()=>changeBasemap(key)}>{label}</button>)}
       </div>}
       {googleNearby && <Suspense fallback={<div className="map-status" role="status">Loading Google Places…</div>}><GoogleNearby key={property.id} {...{property,radius}} close={()=>setGoogleNearby(false)}/></Suspense>}
-      {local && details && <div className="details-wrap"><button className="minimize-details" onClick={()=>setDetails(false)} aria-label="Hide property details"><ChevronDown size={17}/></button><Details {...{property,mode,go}}/></div>}
+      {interior && details && <div className="details-wrap"><button className="minimize-details" onClick={()=>setDetails(false)} aria-label="Hide property details"><ChevronDown size={17}/></button><Details {...{property,mode,go}}/></div>}
       {local && <span className="model-disclosure">{mode==='interior' ? 'Conceptual interior · illustrative layout and furnishings' : 'Conceptual exterior · approximate geometry'}</span>}
     </div>
-    {!local && <aside className="portfolio-sidebar" aria-label="Property portfolio">
+    {!interior && <aside className="portfolio-sidebar" aria-label="Property portfolio">
       <div className="portfolio-sidebar-heading">
-        {(neighbourhood || details) && <button onClick={()=>{setNeighbourhood(false);setDetails(false)}}><ArrowLeft size={16}/> Properties</button>}
+        {(neighbourhood || details) && <button onClick={()=>{if (mode==='exterior') showPortfolio();else {setNeighbourhood(false);setDetails(false)}}}><ArrowLeft size={16}/> Properties</button>}
         <h2>{neighbourhood ? 'Neighbourhood' : details ? 'Property details' : 'John Christenbury'}</h2>
         {!details && !neighbourhood && <span>{matches.length} {matches.length===1 ? 'property' : 'properties'}</span>}
       </div>

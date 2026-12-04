@@ -53,8 +53,8 @@ function Model({url,interior,level,theme,view,daylight}) {
   useEffect(()=>{
     copy.traverse(node=>{
       if (!(node instanceof Mesh) || !node.material.name.startsWith('glass') || interior) return
-      node.material.emissive.set('#ffbb78')
-      node.material.emissiveIntensity=(1-daylight)**2*.52
+      node.material.emissive.set('#ffe2b9')
+      node.material.emissiveIntensity=(1-daylight)**2*.22
     })
     invalidate()
   },[copy,interior,daylight,invalidate])
@@ -87,7 +87,7 @@ function Lighting({solar,interior}) {
   const shadowSize = interior ? 15 : 60
   return <>
     <Atmosphere {...{solar,atmosphere,palette}}/>
-    <hemisphereLight args={[palette.windowLight,'#857d6f',.14+daylight*(interior ? .64 : 1.16)+atmosphere.twilight*(interior ? .25 : .08)]} />
+    <hemisphereLight args={[palette.windowLight,'#888782',.18+daylight*(interior ? .60 : 1.08)+atmosphere.twilight*(interior ? .15 : .06)]} />
     <directionalLight castShadow color={palette.sunlight} position={sun} intensity={atmosphere.direct}
       shadow-mapSize={[1024,1024]} shadow-camera-left={-shadowSize} shadow-camera-right={shadowSize}
       shadow-camera-top={shadowSize} shadow-camera-bottom={-shadowSize}
@@ -101,7 +101,7 @@ function Lighting({solar,interior}) {
     {interior && <>
       <pointLight position={[0,2.15,4.85]} color={palette.windowLight} intensity={atmosphere.windowBounce} distance={14} decay={2}/>
       {[[0,2.95,2.45],[-5,2.95,-2.5],[5,2.95,-2.5]].map(position =>
-        <pointLight key={position[0]} position={position} color="#ffcc93" intensity={atmosphere.furnitureLighting} distance={10} decay={2} />)}
+        <pointLight key={position[0]} position={position} color="#ffe7c7" intensity={atmosphere.furnitureLighting} distance={10} decay={2} />)}
     </>}
   </>
 }

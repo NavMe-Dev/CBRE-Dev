@@ -343,7 +343,7 @@ export default function EsriMap({properties,property,solar,onSelect,onFacility,o
     if(current.layerKind==='satellite' && current.imageryLayer) current.imageryLayer.brightness=current.exposure
     if(current.viewer.scene.skyAtmosphere){
       current.viewer.scene.skyAtmosphere.brightnessShift=-.14*(1-atmosphere.daylight)
-      current.viewer.scene.skyAtmosphere.hueShift=-.042*atmosphere.twilight
+      current.viewer.scene.skyAtmosphere.hueShift=-.012*atmosphere.twilight
     }
     current.viewer.scene.requestRender()
   },[solar,photorealistic])

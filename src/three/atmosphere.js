@@ -14,8 +14,8 @@ export function atmosphereFor(solar) {
     daylight,twilight,golden,
     evening:solar.evening,
     direct:Math.max(0,Math.sin(elevation))*3.35,
-    windowBounce:.42+daylight*18+golden*9+twilight*17,
-    furnitureLighting:6.5+(1-daylight)*24*(1-twilight*.43),
+    windowBounce:.55+daylight*18+golden*5+twilight*4,
+    furnitureLighting:6.5+(1-daylight)*13,
     moonlight:(1-daylight)*solar.moonStrength*.48
   }
 }

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import {dayEvents,solarTime,timeLabel} from '../src/solar.js'
+import {atmosphereFor} from '../src/three/atmosphere.js'
 import {distanceKm} from '../src/geospatial/math.js'
 
 const charlotte = {lat:35.33692818,lng:-80.76713113,timezone:'America/New_York',heading:0}
@@ -38,4 +39,20 @@ test('sunrise and sunset shortcuts use the property time zone and selected date'
   assert(winter.sunset > 1010 && winter.sunset < 1050)
   assert(summer.sunrise < winter.sunrise)
   assert(summer.sunset > winter.sunset)
+})
+
+test('dawn and dusk keep warm direct light and dusk gives way to practical lighting', () => {
+  const date = '2026-06-04'
+  const {sunrise,sunset} = dayEvents(date,charlotte)
+  const dawn = atmosphereFor(solarTime(date,sunrise+25,charlotte))
+  const dusk = atmosphereFor(solarTime(date,sunset-25,charlotte))
+  const noon = atmosphereFor(solarTime(date,720,charlotte))
+  const night = atmosphereFor(solarTime(date,30,charlotte))
+  assert.equal(dawn.evening,false)
+  assert.equal(dusk.evening,true)
+  assert(dawn.golden > noon.golden)
+  assert(dusk.golden > noon.golden)
+  assert(noon.direct > dusk.direct)
+  assert(night.furnitureLighting > noon.furnitureLighting)
+  assert.equal(night.direct,0)
 })

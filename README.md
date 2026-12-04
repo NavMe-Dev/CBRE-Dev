@@ -15,7 +15,7 @@ The default local URL is http://127.0.0.1:5173/. Vite serves the original Three 
 
 The portfolio opens with an Esri street map and the available listings. Select a card or pin to fly to the front of the editable 3D building and open its property details. Drag on the globe or use the orbit arrows to view other sides. Switch between **Map** and **Satellite** using the map toolbar. The default Esri services use Cesium’s ArcGIS MapServer imagery provider and require no browser key. Building locations use county address points, approximate headings, and a flat WGS84 ellipsoid ground surface.
 
-**Neighbourhood** shows filtering and facility details beside the same globe. A thin 24-hour slider stays at the top with sunrise and sunset shortcuts. The basemap retains its source colours while the time updates the scene clock and model lighting.
+**Neighbourhood** shows filtering and facility details beside the same globe. A thin 24-hour slider stays at the top with sunrise and sunset shortcuts. The selected date and location drive the model lighting, twilight sky, and floor interiors. Satellite imagery keeps its source hues with a gentle exposure change as daylight fades.
 
 ## Source and verification
 

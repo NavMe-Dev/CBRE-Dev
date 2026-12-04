@@ -1,4 +1,4 @@
-import {Component,Suspense,useCallback,useEffect,useMemo,useRef,useState} from 'react'
+import {Component,Suspense,useCallback,useEffect,useLayoutEffect,useMemo,useRef,useState} from 'react'
 import {Canvas,useFrame,useThree} from '@react-three/fiber'
 import {Environment,Lightformer,OrbitControls,useGLTF} from '@react-three/drei'
 import {Color,MathUtils,Mesh,Plane,Vector3} from 'three'
@@ -6,14 +6,13 @@ import gsap from 'gsap'
 import {ChevronDown,ChevronLeft,ChevronRight,ChevronUp,Compass,RotateCcw} from 'lucide-react'
 import {fixedWalls,objects,rooms} from './layout'
 import FloorPlan,{roomBounds} from './FloorPlan'
+import Atmosphere,{scenePalette} from './DaylightSky.jsx'
+import {atmosphereFor} from './atmosphere'
 import {reducedMotion} from '../geospatial/settings'
 
 const obstacles = [...fixedWalls,...objects]
 const resetView = [-66,38,72]
 const arrival = {x:0,z:4.6,yaw:0,pitch:0}
-const skyNight = new Color('#102136')
-const skyDay = new Color('#aecbe0')
-const skyTwilight = new Color('#a66d7d')
 const keys = {w:'forward',arrowup:'forward',s:'back',arrowdown:'back',a:'left',arrowleft:'left',d:'right',arrowright:'right'}
 const allowed = (x,z) => !obstacles.some(([ox,oz,w,d]) => Math.abs(x-ox)<w/2+.27 && Math.abs(z-oz)<d/2+.27) && Math.abs(x)<7.72 && Math.abs(z)<5.72
 
@@ -21,9 +20,9 @@ class ModelBoundary extends Component {
   state = {failed:false}
   static getDerivedStateFromError() { return {failed:true} }
   render() {
-    if (this.state.failed) return <div className="map-status" role="alert">The local 3D model could not load. You can return to the map or try again.
+    if (this.state.failed) return <SceneMessage onReady={this.props.onReady}>The local 3D model could not load. You can return to the map or try again.
       <button onClick={this.props.retry}>Retry model</button>
-    </div>
+    </SceneMessage>
     return this.props.children
   }
 }
@@ -69,7 +68,9 @@ function Model({url,interior,level,theme,view,daylight}) {
         if (!(mesh instanceof Mesh)) return
         mesh.material.transparent = true
         mesh.material.depthWrite = !faded
-        animation.to(mesh.material,{opacity:faded ? .15 : 1},0)
+        mesh.castShadow = !faded
+        const opacity = !faded ? 1 : floor>0 && floor<level ? .22 : .07
+        animation.to(mesh.material,{opacity},0)
       })
     }
     invalidate()
@@ -79,51 +80,69 @@ function Model({url,interior,level,theme,view,daylight}) {
 }
 
 function Lighting({solar,interior}) {
-  const daylight = solar.daylight
+  const atmosphere=atmosphereFor(solar)
+  const palette=scenePalette(atmosphere)
+  const {daylight}=atmosphere
   const sun = new Vector3(...solar.direction).multiplyScalar(interior ? 31 : 90)
   const shadowSize = interior ? 15 : 60
-  const twilight=Math.max(0,1-Math.abs(solar.altitude-.02)/.21)
-  const sky = skyNight.clone().lerp(skyTwilight,twilight*.75).lerp(skyDay,daylight**2)
-  const gold = new Color('#ffae68').lerp(new Color('#fff5e4'),Math.min(1,solar.strength*3))
   return <>
-    <color attach="background" args={[sky]} />
-    <hemisphereLight args={['#c9e0ff','#8d816c',.24+daylight*(interior ? .54 : 1.08)]} />
-    <directionalLight castShadow color={gold} position={sun} intensity={solar.strength * (interior ? 3.4 : 3.1)}
+    <Atmosphere {...{solar,atmosphere,palette}}/>
+    <hemisphereLight args={[palette.windowLight,'#857d6f',.14+daylight*(interior ? .64 : 1.16)+atmosphere.twilight*(interior ? .25 : .08)]} />
+    <directionalLight castShadow color={palette.sunlight} position={sun} intensity={atmosphere.direct}
       shadow-mapSize={[1024,1024]} shadow-camera-left={-shadowSize} shadow-camera-right={shadowSize}
       shadow-camera-top={shadowSize} shadow-camera-bottom={-shadowSize}
       shadow-camera-far={interior ? 62 : 190} shadow-normalBias={interior ? .028 : .065}
     />
-    <directionalLight color="#a4c5ff" position={new Vector3(...solar.moonDirection).multiplyScalar(40)} intensity={(1-daylight)*solar.moonStrength*.38}/>
-    <Environment resolution={64} environmentIntensity={.22+daylight*.56}>
+    <directionalLight color="#a4c5ff" position={new Vector3(...solar.moonDirection).multiplyScalar(40)} intensity={atmosphere.moonlight}/>
+    <Environment resolution={64} environmentIntensity={.16+daylight*.52}>
       <Lightformer intensity={2} color="#bfdaf7" position={[0,4,-3]} scale={[15,9,1]} />
       <Lightformer intensity={1.3} color="#f3dfb8" position={[-4,1,4]} scale={[6,5,1]} />
     </Environment>
-    {interior && [[0,2.95,2.45],[-5,2.95,-2.5],[5,2.95,-2.5]].map(position =>
-      <pointLight key={position[0]} position={position} color="#ffd4a2" intensity={16+(1-daylight)*52} distance={12} decay={2} />)}
+    {interior && <>
+      <pointLight position={[0,2.15,4.85]} color={palette.windowLight} intensity={atmosphere.windowBounce} distance={14} decay={2}/>
+      {[[0,2.95,2.45],[-5,2.95,-2.5],[5,2.95,-2.5]].map(position =>
+        <pointLight key={position[0]} position={position} color="#ffcc93" intensity={atmosphere.furnitureLighting} distance={10} decay={2} />)}
+    </>}
   </>
 }
 
-function ExteriorCamera({command,level}) {
+function ExteriorCamera({command,level,entryPose}) {
   const orbit = useRef(null)
   const narrow = useThree(state => state.size.width < 600)
-  useEffect(() => {
-    const control = orbit.current
-    if (!control) return
-    const initial = new Vector3(...(command.kind === 'rear' ? [65,38,-73] : resetView))
-    control.object.position.copy(initial.multiplyScalar(narrow ? 1.29 : 1))
-    control.target.set(0,5,0)
-    control.update()
-  },[narrow,command])
   const invalidate = useThree(state=>state.invalidate)
-  useEffect(()=>{
+  const running = useRef(null)
+  const entered = useRef(false)
+
+  useLayoutEffect(()=>{
     const control=orbit.current
     if(!control) return
-    const delta=(level ? (level-.5)*3.66 : 5)-control.target.y
-    const animation=gsap.timeline({defaults:{duration:reducedMotion()?0:.65,ease:'power2.out'},onUpdate:()=>{control.update();invalidate()}})
-    animation.to(control.target,{y:control.target.y+delta},0).to(control.object.position,{y:control.object.position.y+delta},0)
-    return ()=>animation.kill()
-  },[level,command,invalidate])
-  return <OrbitControls ref={orbit} enableDamping minDistance={30} maxDistance={238} maxPolarAngle={Math.PI*.493} />
+    const camera=control.object
+    const scale=narrow ? 1.29 : 1
+    const start=new Vector3(...(command.kind==='rear' ? [65,38,-73] : resetView)).multiplyScalar(scale)
+    const targetHeight=level ? (level-.5)*3.66 : 5
+    if(command.kind==='entry' && !entered.current){
+      entered.current=true
+      const source=entryPose ? new Vector3(...entryPose.position) : new Vector3(0,21,100).multiplyScalar(scale)
+      camera.position.copy(source).setLength(Math.max(68,Math.min(188,source.length())))
+      camera.position.y+=8
+      control.target.set(0,8,0)
+      camera.fov=entryPose?.fov ?? 39
+      camera.updateProjectionMatrix()
+      control.update()
+    }
+    if(level>0) start.setLength(start.length()*.80)
+    const timeline=gsap.timeline({
+      defaults:{duration:reducedMotion()?0:command.kind==='entry' ? 1.25 : .72,ease:'power2.inOut'},
+      onUpdate:()=>{camera.updateProjectionMatrix();control.update();invalidate()}
+    })
+    running.current=timeline
+    timeline.to(control.target,{y:targetHeight},0)
+      .to(camera.position,{x:start.x,y:start.y+(targetHeight-5),z:start.z},0)
+      .to(camera,{fov:38},0)
+    return ()=>{timeline.kill();running.current=null}
+  },[narrow,command,level,entryPose,invalidate])
+  return <OrbitControls ref={orbit} enableDamping minDistance={30} maxDistance={238} maxPolarAngle={Math.PI*.493}
+    onStart={()=>running.current?.kill()}/>
 }
 
 function routeBetween(from,destination) {
@@ -191,12 +210,13 @@ function Walker({mode,destination,move,look,level,onRoom,onArrive,playerState}) 
   return null
 }
 
-function Viewport({property,interior,solar,mode,level,destination,move,look,command,onRoom,onArrive,view,selected,playerState}) {
+function Viewport({property,interior,solar,mode,level,destination,move,look,command,onRoom,onArrive,view,selected,playerState,entryPose,onReady}) {
   const url = interior ? property.interiorModel : property.exterior
   useGLTF(url)
   return <Canvas key={view} onCreated={({gl})=>{gl.localClippingEnabled=true}} shadows="percentage" dpr={[1,1.45]} frameloop={interior && view==='walk' ? 'always' : 'demand'}
     camera={{position:interior ? (view==='walk' ? [0,1.61,4.5] : view==='dollhouse' ? [12,15,16] : [0,21,8]) : resetView, fov:interior ? 67 : 38,near:.05,far:550}}
-    fallback={<p className="map-status">WebGL is unavailable on this device.</p>}>
+    fallback={<SceneMessage onReady={onReady}>WebGL is unavailable on this device.</SceneMessage>}>
+    <FirstFrame onReady={onReady}/>
     <Lighting solar={solar} interior={interior} />
     <Model url={url} interior={interior} level={level} theme={property.theme} view={view} daylight={solar.daylight}/>
     {interior ? <>
@@ -207,9 +227,27 @@ function Viewport({property,interior,solar,mode,level,destination,move,look,comm
       </>}
     </> : <>
       <mesh receiveShadow position={[0,-1.14,0]} rotation={[-Math.PI/2,0,0]}><planeGeometry args={[330,330]} /><meshStandardMaterial color="#879a83" /></mesh>
-      <ExteriorCamera command={command} level={level}/>
+      <ExteriorCamera command={command} level={level} entryPose={entryPose}/>
     </>}
   </Canvas>
+}
+
+function FirstFrame({onReady}) {
+  const frame=useRef(null)
+  useFrame(()=>{
+    if(frame.current==null) frame.current=requestAnimationFrame(onReady)
+  })
+  useEffect(()=>()=>{cancelAnimationFrame(frame.current);frame.current=null},[])
+  return null
+}
+
+function SceneMessage({onReady,children}) {
+  useEffect(onReady,[onReady])
+  return <div className="map-status" role="alert">{children}</div>
+}
+
+export function preloadExterior(url) {
+  if(url) useGLTF.preload(url)
 }
 
 function RoomHighlight({id}) {
@@ -219,8 +257,8 @@ function RoomHighlight({id}) {
   </mesh>
 }
 
-export default function Experience3D({property,solar,interior,level,onLevel,onEnter}) {
-  const [view,setView] = useState('walk')
+export default function Experience3D({property,solar,interior,level,onLevel,onEnter,entryPose,onReady,startWithFloor}) {
+  const [view,setView] = useState(startWithFloor ? 'floor' : 'walk')
   const [selected,setSelected] = useState('')
   const activeLevel = interior ? level || 1 : level
   const [mode,setMode] = useState('walk')
@@ -230,7 +268,7 @@ export default function Experience3D({property,solar,interior,level,onLevel,onEn
   useEffect(()=>{if(tourStep!=null)setDestination({...rooms[tourStep]})},[tourStep])
   const [room,setRoom] = useState('')
   const [reload,setReload] = useState(0)
-  const [command,setCommand] = useState({kind:'front'})
+  const [command,setCommand] = useState({kind:'entry'})
   const stage = useRef(null)
   const playerState = useRef({...arrival})
   const move = useRef(new Set())
@@ -298,9 +336,9 @@ export default function Experience3D({property,solar,interior,level,onLevel,onEn
       }}
       onLostPointerCapture={() => {drag.current=null}}
     >
-      <ModelBoundary key={reload} retry={() => {useGLTF.clear(interior ? property.interiorModel : property.exterior);setReload(n=>n+1)}}>
+      <ModelBoundary key={reload} onReady={onReady} retry={() => {useGLTF.clear(interior ? property.interiorModel : property.exterior);setReload(n=>n+1)}}>
         <Suspense fallback={<div className="map-status" role="status">Loading 3D geometry…</div>}>
-          <Viewport {...{property,interior,solar,mode,destination,move,look,command,view,selected,onArrive,playerState}} level={activeLevel} onRoom={setRoom} />
+          <Viewport {...{property,interior,solar,mode,destination,move,look,command,view,selected,onArrive,playerState,entryPose,onReady}} level={activeLevel} onRoom={setRoom} />
         </Suspense>
       </ModelBoundary>
     </div>}

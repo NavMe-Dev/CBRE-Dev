@@ -30,7 +30,7 @@ export function solarTime(date, minute, property) {
   const moonBearing = radians(moon.azimuth-(property.heading ?? 0))
   const moonAltitude = radians(moon.altitude)
   return {
-    instant, altitude,
+    instant, altitude, evening:position.azimuth>=180,
     moonDirection:[Math.sin(moonBearing)*Math.cos(moonAltitude),Math.sin(moonAltitude),-Math.cos(moonBearing)*Math.cos(moonAltitude)],
     moonStrength:Math.max(0,Math.sin(moonAltitude)),
     direction:[Math.sin(bearing)*horizontal,Math.sin(altitude),-Math.cos(bearing)*horizontal],

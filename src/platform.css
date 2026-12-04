@@ -182,8 +182,7 @@
   box-shadow:0 7px 23px #06100bcc;
   background:#122c25;
 }
-.interior-active .local-experience,.walk-loading{background:#122c25}
-.walk-loading{position:absolute;inset:0;display:grid;place-content:center;color:var(--explorer-white)}
+.interior-active .local-experience{background:#122c25}
 .site-map-return{
   position:absolute;left:7px;top:7px;z-index:1;
   display:inline-flex;align-items:center;gap:.35rem;
@@ -232,7 +231,6 @@
 @media(prefers-reduced-motion:reduce){.executive-city{animation:none}}
 
 .executive-city{z-index:-4}.executive-intro::after{z-index:-3}
-.exterior-active .explorer-map-frame{visibility:hidden;pointer-events:none}
 .exterior-active .details-wrap{left:17px;right:auto}
 @media(min-width:761px){
   .executive-copy h1{font-size:clamp(4.55rem,9.6vw,9rem)}
@@ -304,3 +302,21 @@
 @media(min-width:541px){.local-mode .plan-toolbar,.local-mode .building-levels{top:64px}}
 .orbit-directions{display:flex;gap:2px}
 .orbit-directions button{flex:1}
+
+/* Keep the Esri view in place until the local model has rendered its first frame. */
+.exterior-active .explorer-map-frame{pointer-events:none}
+.experience-reveal{position:absolute;inset:0;opacity:0;transition:opacity .62s cubic-bezier(.2,.7,.35,1);pointer-events:none}
+.experience-reveal.is-ready{opacity:1;pointer-events:auto}
+.transition-status{position:absolute;z-index:2;left:14px;bottom:34px;padding:.4rem .65rem;border-radius:4px;background:#10241edb;color:#eef7ef;font-size:.82rem}
+.explorer-stage>.time-strip{
+  left:50%;right:auto;transform:translateX(-50%);width:min(47%,500px);
+  padding:0;gap:5px;background:transparent;border:0;backdrop-filter:none
+}
+.time-strip button{color:#fff;filter:drop-shadow(0 1px 2px #101918)}
+.time-strip input::-webkit-slider-runnable-track{height:1px;background:#edf7e1;box-shadow:0 1px 2px #111a16}
+.time-strip input::-moz-range-track{height:1px;background:#edf7e1;box-shadow:0 1px 2px #111a16}
+.time-strip input::-webkit-slider-thumb{width:9px;height:9px;margin-top:-4px;background:#fbffef;border-color:#89977a}
+.time-strip input::-moz-range-thumb{width:8px;height:8px;background:#fbffef;border-color:#89977a}
+@media(max-width:540px){.explorer-stage>.time-strip{width:min(76%,330px)}}
+@media(prefers-reduced-motion:reduce){.experience-reveal{transition:none}}
+@media(min-width:541px){.exterior-active .local-actions{top:51px}}

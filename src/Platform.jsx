@@ -14,7 +14,8 @@ const facilitySymbols = {Education:'◆',Transit:'▣',Healthcare:'✚',Shopping
 const LegacyProperty = lazy(() => import('./App.jsx'))
 const GoogleNearby = lazy(() => import('./geospatial/GoogleNearby.jsx'))
 const EsriMap = lazy(() => import('./geospatial/EsriMap.jsx'))
-const Experience3D = lazy(() => import('./three/Experience3D.jsx'))
+const loadExperience = () => import('./three/Experience3D.jsx')
+const Experience3D = lazy(loadExperience)
 const profile = 'https://www.cbre.com/people/john-christenbury'
 const startMinute = 720
 const maxMinute = 1439
@@ -108,6 +109,10 @@ function Nearby({property,radius,setRadius,categories,setCategories,facilities,f
 
 function Explorer({data,back}) {
   const [mode,setMode] = useState('map')
+  const [sceneReady,setSceneReady] = useState(false)
+  const [entryPose,setEntryPose] = useState(null)
+  const [startWithFloor,setStartWithFloor] = useState(false)
+  const onSceneReady = useCallback(()=>setSceneReady(true),[])
   const [floorByProperty,setFloorByProperty] = useState({})
   const [googleNearby,setGoogleNearby] = useState(false)
   const [facilitySearch,setFacilitySearch] = useState('')
@@ -156,10 +161,15 @@ function Explorer({data,back}) {
     setShowNearby(true)
     if (basemap==='street') setBasemap('satellite')
     controller.current?.flyTo(next)
+    if(next.exterior) loadExperience().then(module=>module.preloadExterior(next.exterior)).catch(()=>{})
   },[data,basemap])
 
   const matches = data.properties.filter(item=>`${item.name} ${item.address} ${item.area}`.toLowerCase().includes(search.toLowerCase().trim()))
-  function go(next) {
+  function go(next,floor=false) {
+    if(next===mode)return
+    if(next==='exterior') setEntryPose(controller.current?.modelView(property) ?? null)
+    setStartWithFloor(next==='interior' && floor)
+    setSceneReady(false)
     setDetails(next==='exterior' || (next==='map' && Boolean(selected)))
     setNeighbourhood(false)
     setGoogleNearby(false)
@@ -205,7 +215,7 @@ function Explorer({data,back}) {
       </div>
     </header>
     <div className={`explorer-workspace ${interior ? 'is-local' : ''}`}>
-    <div className={`explorer-stage ${local ? 'local-mode' : ''} ${interior ? 'interior-active' : mode==='exterior' ? 'exterior-active' : ''}`}>
+    <div className={`explorer-stage ${local ? 'local-mode' : ''} ${interior && sceneReady ? 'interior-active' : mode==='exterior' ? 'exterior-active' : ''}`}>
       <Suspense fallback={<div className="map-status" role="status">Preparing the exploration environment…</div>}>
         {!issue && <div className="explorer-map-frame">
           <EsriMap key={mapAttempt} {...{property,solar,controller,radius,facilities,facility,selected,basemap,showNearby}}
@@ -235,9 +245,14 @@ function Explorer({data,back}) {
           </div>}
           {!issue && <p className="map-note" role="status">{imageryStatus==='google' ? 'Google Photorealistic 3D Tiles · Model placement is approximate' : imageryStatus==='unavailable' ? 'Esri imagery could not load.' : imageryStatus==='loading' ? 'Loading Esri imagery…' : basemap==='street' ? 'Esri street map' : 'Esri World Imagery · Model placement is approximate'}</p>}
         </>}
-        {local && <Suspense fallback={<div className="walk-loading" role="status">Opening {interior ? 'the walkthrough' : 'the exterior model'}…</div>}>
-          <Experience3D key={`${mode}-${property.id}`} {...{property,solar,interior,level,onLevel}} onEnter={()=>go('interior')}/>
-        </Suspense>}
+        {local && <>
+          {!sceneReady && <div className="transition-status" role="status">Opening {interior ? 'the floor' : 'the building'}…</div>}
+          <Suspense fallback={null}>
+            <div className={`experience-reveal ${sceneReady ? 'is-ready' : ''}`} inert={!sceneReady}>
+              <Experience3D key={`${mode}-${property.id}`} {...{property,solar,interior,level,onLevel,entryPose,startWithFloor}} onReady={onSceneReady} onEnter={()=>go('interior',true)}/>
+            </div>
+          </Suspense>
+        </>}
       </Suspense>
       <TimeControls {...{minute,setMinute}} {...sunEvents}/>
       {!local && !issue && <div className="map-layer-switch" aria-label="Map layers">

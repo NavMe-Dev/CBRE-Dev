@@ -6,6 +6,7 @@ import {
 } from 'cesium'
 import 'cesium/Build/Cesium/Widgets/widgets.css'
 import {googleKey,reducedMotion} from './settings'
+import {atmosphereFor} from '../three/atmosphere'
 
 const accent = Color.fromCssColorString('#d9efb6')
 const ink = Color.fromCssColorString('#081e18')
@@ -89,6 +90,21 @@ export default function EsriMap({properties,property,solar,onSelect,onFacility,o
       viewer.scene.requestRender()
     }
 
+    function modelView(item) {
+      if (!orbitTarget || callbacks.current.selected!==item.id) return null
+      const position = viewer.camera.position
+      const heading = CesiumMath.toRadians(item.heading ?? 0)
+      const [depth,length] = item.overlayScale ?? [1,1]
+      return {
+        position:[
+          (position.x*Math.sin(heading)+position.y*Math.cos(heading))/length,
+          position.z,
+          (position.x*Math.cos(heading)-position.y*Math.sin(heading))/depth
+        ],
+        fov:CesiumMath.toDegrees(viewer.camera.frustum.fovy ?? CesiumMath.toRadians(38))
+      }
+    }
+
     function rotateBuilding(degrees) {
       if (!orbitTarget) return
       viewer.camera.rotate(Cartesian3.UNIT_Z,CesiumMath.toRadians(degrees))
@@ -151,7 +167,7 @@ export default function EsriMap({properties,property,solar,onSelect,onFacility,o
     }
 
     const active = {
-      viewer, flyTo, highlight, models, regional, nearby, loadImagery, rotateBuilding, unlockOrbit,
+      viewer, flyTo, highlight, models, regional, nearby, loadImagery, rotateBuilding, unlockOrbit, modelView,
       stop:() => {flight++;viewer.camera.cancelFlight()},
       zoom:step => {
         const range=orbitTarget ? Cartesian3.magnitude(viewer.camera.position) : viewer.camera.positionCartographic.height
@@ -181,6 +197,8 @@ export default function EsriMap({properties,property,solar,onSelect,onFacility,o
         const next=viewer.imageryLayers.addImageryProvider(provider)
         if(active.imageryLayer)viewer.imageryLayers.remove(active.imageryLayer)
         active.imageryLayer=next
+        active.layerKind=layerKind
+        if(layerKind==='satellite') next.brightness=active.exposure ?? 1
         callbacks.current.onImageryStatus('ready')
         viewer.scene.requestRender()
       } catch {
@@ -319,7 +337,14 @@ export default function EsriMap({properties,property,solar,onSelect,onFacility,o
   useEffect(() => {
     const current = state.current
     if (!current) return
+    const atmosphere=atmosphereFor(solar)
+    current.exposure=.57+.43*atmosphere.daylight
     current.viewer.clock.currentTime = JulianDate.fromDate(solar.instant)
+    if(current.layerKind==='satellite' && current.imageryLayer) current.imageryLayer.brightness=current.exposure
+    if(current.viewer.scene.skyAtmosphere){
+      current.viewer.scene.skyAtmosphere.brightnessShift=-.14*(1-atmosphere.daylight)
+      current.viewer.scene.skyAtmosphere.hueShift=-.042*atmosphere.twilight
+    }
     current.viewer.scene.requestRender()
   },[solar,photorealistic])
 

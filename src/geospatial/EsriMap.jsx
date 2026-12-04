@@ -43,7 +43,7 @@ export default function EsriMap({properties,property,solar,onSelect,onFacility,o
         selectionIndicator:false, infoBox:false, scene3DOnly:true, requestRenderMode:true, maximumRenderTimeChange:Infinity
       })
       viewer.scene.backgroundColor = ink
-      viewer.scene.globe.baseColor = Color.fromCssColorString('#324944')
+      viewer.scene.globe.baseColor = Color.fromCssColorString('#e3eae2')
       viewer.scene.fog.enabled = false
       viewer.resolutionScale = matchMedia('(pointer:coarse)').matches ? .8 : 1
       viewer.scene.screenSpaceCameraController.minimumZoomDistance = 45
@@ -112,14 +112,10 @@ export default function EsriMap({properties,property,solar,onSelect,onFacility,o
     }
 
     function highlight(id) {
-      for (const [key,model] of models) {
-        model.silhouetteSize = key === id ? 3 : key === callbacks.current.selected ? 1.6 : 0
-      }
       for (const [key,label] of labels) {
         const visible = !orbitTarget || key===callbacks.current.selected || key===id
         label.label.show = visible
         label.billboard.show = visible
-        label.label.fillColor = key===id ? accent : Color.WHITE
       }
       canvas.style.cursor = id ? 'pointer' : ''
       viewer.scene.requestRender()
@@ -186,7 +182,7 @@ export default function EsriMap({properties,property,solar,onSelect,onFacility,o
       const request=++imageryRequest
       try {
         if (!imagery.has(layerKind)) {
-          const name=layerKind==='street'?'World_Street_Map':'World_Imagery'
+          const name=layerKind==='street'?'World_Topo_Map':'World_Imagery'
           const task=ArcGisMapServerImageryProvider.fromUrl(`${service}/${name}/MapServer`,{enablePickFeatures:false})
           imagery.set(layerKind,task)
           task.catch(()=>imagery.delete(layerKind))
@@ -227,8 +223,7 @@ export default function EsriMap({properties,property,solar,onSelect,onFacility,o
       Matrix4.multiplyByScale(transform,new Cartesian3(depth,length,1),transform)
       const model = await Model.fromGltfAsync({
         url:item.overlay,id:item.id,modelMatrix:transform,
-        incrementallyLoadTextures:true,silhouetteColor:accent,
-        silhouetteSize:item.id === callbacks.current.selected ? 1.6 : 0
+        incrementallyLoadTextures:true
       })
       if (!alive) {model.destroy();return}
       model.errorEvent.addEventListener(() => {

@@ -7,6 +7,7 @@ import gsap from 'gsap'
 import {distanceKm,directionsLink} from './geospatial/math'
 import {googleKey,googleMapId,reducedMotion} from './geospatial/settings'
 import {loadCatalog} from './services/propertyService'
+import {atmosphereFor} from './three/atmosphere'
 import {dayEvents,localDate,solarTime,timeLabel} from './solar'
 import './platform.css'
 
@@ -146,6 +147,7 @@ function Explorer({data,back}) {
   })
   const solar = useMemo(()=>solarTime(date,minute,property),[date,minute,property])
   const sunEvents = useMemo(()=>dayEvents(date,property),[date,property])
+  const colourGrade = atmosphereFor(solar)
   const facilities = useMemo(() => data.facilities.map(item=>({...item,distance:distanceKm(property,item)}))
     .filter(item=>item.distance<=radius && categories.includes(item.category) && `${item.name} ${item.address}`.toLowerCase().includes(facilitySearch.trim().toLowerCase())).sort((a,b)=>a.distance-b.distance),[data,property,radius,categories,facilitySearch])
   const facility = facilities.find(item=>item.id===facilityId)
@@ -221,6 +223,10 @@ function Explorer({data,back}) {
           <EsriMap key={mapAttempt} {...{property,solar,controller,radius,facilities,facility,selected,basemap,showNearby}}
             properties={data.properties} onSelect={chooseProperty} onFacility={id=>{chooseFacility(id);setNeighbourhood(true)}}
             onStatus={setMapStatus} onImageryStatus={setImageryStatus} onOrbitChange={setOrbiting}/>
+          {basemap==='satellite' && <div className="satellite-grade" aria-hidden="true" style={{
+            '--cool-grade':(1-colourGrade.dusk)*(.16+.32*colourGrade.twilight+.12*(1-colourGrade.daylight)),
+            '--warm-grade':colourGrade.dusk*.9
+          }}/>}
           {interior && <button className="site-map-return" aria-label="Exit walkthrough and return to site map" onClick={()=>go('map')}><ArrowLeft size={15}/> Site map</button>}
         </div>}
         {!local && <>
@@ -243,7 +249,7 @@ function Explorer({data,back}) {
             <button aria-label="Zoom map out" onClick={()=>controller.current?.zoom(-.30)}><Minus size={18}/></button>
             <button aria-label="Stop camera flight" onClick={()=>controller.current?.stop()}><X size={18}/></button>
           </div>}
-          {!issue && <p className="map-note" role="status">{imageryStatus==='google' ? 'Google Photorealistic 3D Tiles · Model placement is approximate' : imageryStatus==='unavailable' ? 'Esri imagery could not load.' : imageryStatus==='loading' ? 'Loading Esri imagery…' : basemap==='street' ? 'Esri street map' : 'Esri World Imagery · Model placement is approximate'}</p>}
+          {!issue && <p className="map-note" role="status">{imageryStatus==='google' ? 'Google Photorealistic 3D Tiles · Model placement is approximate' : imageryStatus==='unavailable' ? 'Esri imagery could not load.' : imageryStatus==='loading' ? 'Loading Esri imagery…' : basemap==='street' ? 'Esri topographic map' : 'Esri World Imagery · Model placement is approximate'}</p>}
         </>}
         {local && <>
           {!sceneReady && <div className="transition-status" role="status">Opening {interior ? 'the floor' : 'the building'}…</div>}

@@ -49,6 +49,8 @@ test('dawn and dusk keep warm direct light and dusk gives way to practical light
   const noon = atmosphereFor(solarTime(date,720,charlotte))
   const night = atmosphereFor(solarTime(date,30,charlotte))
   assert.equal(dawn.evening,false)
+  assert.equal(atmosphereFor(solarTime(date,sunrise,charlotte)).dusk,0)
+  assert(atmosphereFor(solarTime(date,sunset,charlotte)).dusk>.8)
   assert.equal(dusk.evening,true)
   assert(dawn.golden > noon.golden)
   assert(dusk.golden > noon.golden)

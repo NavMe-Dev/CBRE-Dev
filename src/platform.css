@@ -320,3 +320,8 @@
 @media(max-width:540px){.explorer-stage>.time-strip{width:min(76%,330px)}}
 @media(prefers-reduced-motion:reduce){.experience-reveal{transition:none}}
 @media(min-width:541px){.exterior-active .local-actions{top:51px}}
+
+.satellite-grade{position:absolute;inset:0;pointer-events:none;mix-blend-mode:color}
+.satellite-grade::before,.satellite-grade::after{content:"";position:absolute;inset:0;pointer-events:none}
+.satellite-grade::before{background:linear-gradient(180deg,#1b54d9 0%,#2787dddf 29%,#3b77c54f 55%,transparent 82%);opacity:var(--cool-grade)}
+.satellite-grade::after{background:linear-gradient(180deg,#bd3c17 0%,#ffac21 26%,#e77927b5 47%,#7e412846 64%,transparent 86%);opacity:var(--warm-grade)}

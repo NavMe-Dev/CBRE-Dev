@@ -27,7 +27,7 @@ class ModelBoundary extends Component {
   }
 }
 
-function Model({url,interior,level,theme,view,daylight}) {
+function Model({url,interior,level,theme,view,solar}) {
   const {scene} = useGLTF(url)
   const copy = useMemo(() => {
     const root = scene.clone(true)
@@ -50,26 +50,27 @@ function Model({url,interior,level,theme,view,daylight}) {
   },[scene,interior,theme,view])
   useEffect(() => () => copy.traverse(node => {if (node.userData.localMaterial) node.material.dispose()}),[copy])
   const invalidate = useThree(state=>state.invalidate)
+  const {daylight,dusk}=atmosphereFor(solar)
   useEffect(()=>{
     copy.traverse(node=>{
       if (!(node instanceof Mesh) || !node.material.name.startsWith('glass') || interior) return
-      node.material.emissive.set('#ffe2b9')
-      node.material.emissiveIntensity=(1-daylight)**2*.22
+      node.material.emissive.set('#ffbb73')
+      node.material.emissiveIntensity=(1-daylight)**2*.35+dusk*.2
     })
     invalidate()
-  },[copy,interior,daylight,invalidate])
+  },[copy,interior,daylight,dusk,invalidate])
   useEffect(() => {
     if (interior) return
     const animation = gsap.timeline({defaults:{duration:reducedMotion()?0:.38},onUpdate:invalidate})
     for (const item of copy.getObjectByName('Building')?.children ?? []) {
       const floor = Number(item.name.replace('Floor_',''))
-      const faded = level>0 && (item.name==='Roof' || (floor>0 && floor!==level))
+      const above = level>0 && (item.name==='Roof' || floor>level)
       item.traverse(mesh=>{
         if (!(mesh instanceof Mesh)) return
         mesh.material.transparent = true
-        mesh.material.depthWrite = !faded
-        mesh.castShadow = !faded
-        const opacity = !faded ? 1 : floor>0 && floor<level ? .22 : .07
+        mesh.material.depthWrite = !above
+        mesh.castShadow = !above
+        const opacity = above ? 0 : 1
         animation.to(mesh.material,{opacity},0)
       })
     }
@@ -101,7 +102,7 @@ function Lighting({solar,interior}) {
     {interior && <>
       <pointLight position={[0,2.15,4.85]} color={palette.windowLight} intensity={atmosphere.windowBounce} distance={14} decay={2}/>
       {[[0,2.95,2.45],[-5,2.95,-2.5],[5,2.95,-2.5]].map(position =>
-        <pointLight key={position[0]} position={position} color="#ffe7c7" intensity={atmosphere.furnitureLighting} distance={10} decay={2} />)}
+        <pointLight key={position[0]} position={position} color="#ffd19b" intensity={atmosphere.furnitureLighting} distance={10} decay={2} />)}
     </>}
   </>
 }
@@ -218,7 +219,7 @@ function Viewport({property,interior,solar,mode,level,destination,move,look,comm
     fallback={<SceneMessage onReady={onReady}>WebGL is unavailable on this device.</SceneMessage>}>
     <FirstFrame onReady={onReady}/>
     <Lighting solar={solar} interior={interior} />
-    <Model url={url} interior={interior} level={level} theme={property.theme} view={view} daylight={solar.daylight}/>
+    <Model url={url} interior={interior} level={level} theme={property.theme} view={view} solar={solar}/>
     {interior ? <>
       {view==='walk' && <mesh receiveShadow position={[0,-.13,7.8]} rotation={[-Math.PI/2,0,0]}><planeGeometry args={[29,13]} /><meshStandardMaterial color="#657366" /></mesh>}
       {view==='walk' ? <Walker mode={mode} destination={destination} move={move} look={look} level={level} onRoom={onRoom} onArrive={onArrive} playerState={playerState} /> : <>
@@ -253,7 +254,7 @@ export function preloadExterior(url) {
 function RoomHighlight({id}) {
   const [x,z,width,depth]=roomBounds[id]
   return <mesh position={[x,.08,z]} rotation={[-Math.PI/2,0,0]}>
-    <planeGeometry args={[width,depth]}/><meshBasicMaterial color="#a9eead" transparent opacity={.36} depthWrite={false}/>
+    <planeGeometry args={[width,depth]}/><meshBasicMaterial color="#e7c6a0" transparent opacity={.18} depthWrite={false}/>
   </mesh>
 }
 

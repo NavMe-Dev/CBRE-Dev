@@ -14,4 +14,4 @@ export const amenities = [
   {id:'entry', title:'Ground-floor lobby', body:'CBRE highlights first-floor lobby exposure, double glass doors and updated lobby lighting.'},
   {id:'parking', title:'Surface parking', body:'CBRE markets a parking ratio of 6.5 spaces per 1,000 SF. Surface lots are visible in the property photography.'},
   {id:'fitness', title:'Fitness facility', body:'The CBRE property listing highlights a renovated on-site fitness facility.'},
-] as const
+]

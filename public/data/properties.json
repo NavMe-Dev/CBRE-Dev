@@ -1,0 +1,19 @@
+{
+  "properties": [
+    {
+      "id":"three-resource-square","name":"Three Resource Square","area":"University Research Park","address":"10815 David Taylor Drive, Charlotte, NC 28262","lat":35.33692818,"lng":-80.76713113,"timezone":"America/New_York","floorCount":4,"type":"Class A office","size":"≈126,500 SF","built":"1999","radius":5,"heading":-28,"height":null,"footprint":null,"exterior":"/models/three-resource-square.glb","overlay":"/models/three-resource-square-building.glb","interiorModel":"/models/concept-office.glb","theme":"walnut","photo":"/images/arrival.jpg",
+      "association":"Named contact on a historical CBRE sublease","source":"https://www.cbre.com/properties/properties-for-lease/office/details/US-SMPL-54962/three-resource-square-10815-david-taylor-drive-charlotte-nc-28262","floorPlan":"https://images3.loopnet.com/d2/5xe5Jg3L0DRGiUeHPboH9_d0Fh0bXsx6FOlnsXjdDfo/document.pdf#page=2","floorPlanLabel":"Historical first-floor suite plans","amenities":["Ground-floor lobby","On-site fitness facility","Surface parking"],"verification":"County address point · conceptual geometry and alignment"
+    },
+    {
+      "id":"harris-corners-three","name":"Harris Corners Three","area":"Northlake","address":"9335 Harris Corners Parkway, Charlotte, NC 28269","lat":35.34518142,"lng":-80.84510802,"timezone":"America/New_York","floorCount":5,"type":"Class A office","built":"2006","radius":5,"heading":0,"height":null,"footprint":null,"exterior":"/models/harris-corners-three.glb","overlay":"/models/harris-corners-three.glb","interiorModel":"/models/concept-office.glb","theme":"stone","photo":"/images/harris-corners.jpg",
+      "association":"Named contact on a CBRE Suite 250 sublease flyer","source":"https://images1.showcase.com/d2/afLF_uQO_H0nrzx3K2CnB-74r4oFnE6XAaZc-lYz0bU/document.pdf","floorPlan":"https://images1.showcase.com/d2/afLF_uQO_H0nrzx3K2CnB-74r4oFnE6XAaZc-lYz0bU/document.pdf#page=2","floorPlanLabel":"Suite 250 brochure plan","amenities":["Fitness facility","Conferencing facility","Tenant lounge"],"verification":"County address point · conceptual geometry and alignment"
+    }
+  ],
+  "facilities":[
+    {"id":"unc","name":"UNC Charlotte","category":"Education","address":"9201 University City Boulevard, Charlotte, NC","lat":35.30163729,"lng":-80.73142076,"source":"https://www.charlotte.edu/visit/"},
+    {"id":"jw-clay","name":"JW Clay Boulevard Station","category":"Transit","address":"9048 North Tryon Street, Charlotte, NC","lat":35.3103761,"lng":-80.74512921,"source":"https://www.charlottenc.gov/CATS/Ride/Rail/Stations-and-Park-and-Rides"},
+    {"id":"unc-main","name":"UNC Charlotte Main Station","category":"Transit","address":"9025 Cameron Boulevard, Charlotte, NC","lat":35.31226296,"lng":-80.73393421,"source":"https://www.charlottenc.gov/CATS/Ride/Rail/Stations-and-Park-and-Rides"},
+    {"id":"atrium","name":"Atrium Health University City","category":"Healthcare","address":"8800 North Tryon Street, Charlotte, NC","lat":35.30629233,"lng":-80.74747124,"source":"https://atriumhealth.org/locations/detail/atrium-health-university-city"},
+    {"id":"northlake","name":"Northlake Mall","category":"Shopping","address":"6801 Northlake Mall Drive, Charlotte, NC","lat":35.35286498,"lng":-80.85144258,"source":"https://www.shopnorthlake.com/visit"}
+  ]
+}

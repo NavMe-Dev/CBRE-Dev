@@ -1,21 +1,19 @@
-import { Component, Suspense, useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { Component, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { Canvas, useThree } from '@react-three/fiber'
 import { Environment, Lightformer, OrbitControls, useGLTF } from '@react-three/drei'
-import type { OrbitControls as Controls } from 'three-stdlib'
-import { Box3, Mesh, MeshStandardMaterial, Vector3 } from 'three'
+import { Box3, Mesh, Vector3 } from 'three'
 import { Building2, Compass, Maximize, Minimize, Minus, Plus, RotateCcw } from 'lucide-react'
 import { amenities, brochure, sublease } from './data'
 
 const modelPath = '/models/three-resource-square.glb'
 const spots = [
-  { ...amenities[0], position: [5.7, 2.3, 14.9] as const, camera: [43, 25, 77] as const },
-  { ...amenities[1], position: [13, 0, 25] as const, camera: [60, 43, 81] as const },
+  { ...amenities[0], position: [5.7, 2.3, 14.9], camera: [43, 25, 77] },
+  { ...amenities[1], position: [13, 0, 25], camera: [60, 43, 81] },
 ]
 const initialCamera = new Vector3(-70, 41, 77)
 const initialTarget = new Vector3(0, 4, 3)
-type CameraAction = {name: string; sequence: number}
 
-class ViewerBoundary extends Component<{children: ReactNode; onRetry: () => void}, {failed: boolean}> {
+class ViewerBoundary extends Component {
   state = {failed:false}
   static getDerivedStateFromError() { return {failed:true} }
   render() {
@@ -24,7 +22,7 @@ class ViewerBoundary extends Component<{children: ReactNode; onRetry: () => void
   }
 }
 
-function Building({floor, focus, choose}: {floor:number; focus:string; choose:(id:string)=>void}) {
+function Building({floor, focus, choose}) {
   const {scene} = useGLTF(modelPath)
   const [model] = useState(() => {
     const copy = scene.clone(true)
@@ -32,7 +30,7 @@ function Building({floor, focus, choose}: {floor:number; focus:string; choose:(i
       if (node instanceof Mesh) {
         node.castShadow = !['Parking','Landscaping'].includes(node.parent?.name ?? '') || node.material.name.startsWith('leaves')
         node.receiveShadow = true
-        node.material = (node.material as MeshStandardMaterial).clone()
+        node.material = node.material.clone()
         node.material.userData.baseColor = node.material.color.clone()
       }
     })
@@ -53,7 +51,7 @@ function Building({floor, focus, choose}: {floor:number; focus:string; choose:(i
     if (roof) roof.visible = floor === 0
     model.traverse(node => {
       if (!(node instanceof Mesh)) return
-      const material = node.material as MeshStandardMaterial
+      const material = node.material
       const name = node.parent?.name ?? ''
       const highlighted = (focus === 'entry' && name.startsWith('Entrance_')) ||
         (focus === 'parking' && name === 'Parking' && material.name === 'stripes')
@@ -71,8 +69,8 @@ function Building({floor, focus, choose}: {floor:number; focus:string; choose:(i
   </>
 }
 
-function Scene({floor, focus, choose, action}: {floor:number; focus:string; choose:(id:string)=>void; action:CameraAction}) {
-  const controls = useRef<Controls>(null)
+function Scene({floor, focus, choose, action}) {
+  const controls = useRef(null)
   const narrow = useThree(state => state.size.width / state.size.height < 1.25)
   const lastAction = useRef('')
   useEffect(() => {
@@ -120,7 +118,7 @@ function LoadIndicator() {
   return <div className="viewer-loading" role="status">Loading the architectural model…</div>
 }
 
-function ModelReady({onReady}: {onReady:()=>void}) {
+function ModelReady({onReady}) {
   const {scene} = useGLTF(modelPath)
   useEffect(() => {
     if (new Box3().setFromObject(scene).isEmpty()) throw new Error('Empty architectural model')
@@ -129,19 +127,19 @@ function ModelReady({onReady}: {onReady:()=>void}) {
   return null
 }
 
-export default function Viewer({focus, onFocus}: {focus:string; onFocus:(id:string)=>void}) {
+export default function Viewer({focus, onFocus}) {
   const [floor, setFloor] = useState(0)
-  const [action, setAction] = useState<CameraAction>({name:'reset',sequence:0})
+  const [action, setAction] = useState({name:'reset',sequence:0})
   const [retry, setRetry] = useState(0)
   const [ready, setReady] = useState(false)
   const [expanded, setExpanded] = useState(false)
   const [panelFullscreen, setPanelFullscreen] = useState(false)
-  const frame = useRef<HTMLDivElement>(null)
+  const frame = useRef(null)
   const markReady = useCallback(() => setReady(true), [])
 
   useEffect(() => {
     const changed = () => setExpanded(document.fullscreenElement === frame.current)
-    const escape = (event: KeyboardEvent) => { if (event.key === 'Escape') setPanelFullscreen(false) }
+    const escape = (event) => { if (event.key === 'Escape') setPanelFullscreen(false) }
     document.addEventListener('fullscreenchange', changed)
     document.addEventListener('keydown', escape)
     return () => {
@@ -163,7 +161,7 @@ export default function Viewer({focus, onFocus}: {focus:string; onFocus:(id:stri
 
   const activeFloor = focus ? 0 : floor
   const spot = spots.find(item => item.id === focus)
-  function camera(name: string) {
+  function camera(name) {
     if (name === 'reset' || name === 'rear') onFocus('')
     setAction(previous => ({name,sequence:previous.sequence + 1}))
   }

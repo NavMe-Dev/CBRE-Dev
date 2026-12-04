@@ -155,3 +155,127 @@ batch(parking)
 mkdirSync('public/models', {recursive:true})
 const glb = await new GLTFExporter().parseAsync(scene, {binary:true})
 writeFileSync('public/models/three-resource-square.glb', Buffer.from(glb))
+
+// Export an overlay with the landscape omitted so Google remains the source of the surroundings.
+async function exportScene(name, content) {
+  const buffer = await new GLTFExporter().parseAsync(content, {binary:true})
+  writeFileSync(`public/models/${name}.glb`,Buffer.from(buffer))
+}
+const overlay = new Scene()
+overlay.add(building.clone(true))
+await exportScene('three-resource-square-building',overlay)
+
+const harris = new Scene()
+const harrisBuilding = makeGroup('Building',harris)
+for (let index = 0; index < 5; index++) {
+  const floor = makeGroup(`Floor_${index+1}`,harrisBuilding)
+  floor.position.y = index * 3.7
+  box(floor,'stoneLight',0,1.85,0,51,3.7,26)
+  for (const zSign of [-1,1]) {
+    const z = zSign * 13.09
+    for (const wingSign of [-1,1]) {
+      box(floor,'glass',wingSign*23,1.82,z,3.25,3.65,.18)
+      for (let bay=0; bay<6; bay++) {
+        const x = wingSign*(5.2+bay*2.7)
+        box(floor,'glass',x,1.83,z,1.7,2.9,.17)
+        box(floor,'metal',x,1.83,z+zSign*.1,.048,2.9,.05)
+      }
+    }
+    box(floor,'bronze',0,.21,z,51,.26,.22)
+  }
+  for (const sign of [-1,1]) for (let bay=0; bay<8; bay++) {
+    box(floor,'glassLight',sign*25.56,1.8,-11.3+bay*3.23,.14,2.85,1.74)
+  }
+  box(floor,'stoneLight',0,1.85,13.46,6.1,3.7,1.2)
+  box(floor,'glass',0,1.83,14.24,4.1,3.64,.39)
+  for (const x of [-1.91,-.95,0,.95,1.91]) box(floor,'metal',x,1.83,14.48,.06,3.67,.05)
+  if (!index) box(floor,'bronze',0,3.24,14.52,5.9,.37,1.9)
+  batch(floor)
+}
+const harrisRoof = makeGroup('Roof',harrisBuilding)
+box(harrisRoof,'roof',0,18.64,0,51.3,.28,26.35)
+box(harrisRoof,'stoneLight',0,19.04,13.38,7.2,1.1,1.7)
+batch(harrisRoof)
+await exportScene('harris-corners-three',harris)
+
+const {fixedWalls} = await import('../src/three/layout.js')
+Object.assign(materials,Object.fromEntries(Object.entries({
+  plaster:['#dfd9cd',.89,0], ceiling:['#deddd5',.87,0], oak:['#79523c',.64,0],
+  concrete:['#b1a38c',.78,0], rug:['#636e67',.98,0], textile:['#406b5c',.99,0],
+  leather:['#a36447',.76,0], dark:['#243833',.72,.2], paper:['#e9d9b2',.7,0],
+  screen:['#1d2d3b',.35,.1], art:['#9b7659',.72,0], lamp:['#fff1c9',.65,0]
+}).map(([name,[color,roughness,metalness]])=>[name,new MeshStandardMaterial({name,color,roughness,metalness})])))
+materials.lamp.emissive.set('#f9c98d')
+materials.lamp.emissiveIntensity=.2
+
+const interior = new Scene()
+const structure = makeGroup('Interior_Shell',interior)
+const furniture = makeGroup('Furniture',interior)
+box(structure,'concrete',0,-.06,0,16.2,.12,12.2)
+box(structure,'ceiling',0,3.27,0,16.2,.16,12.2)
+for (const [x,z,w,d] of fixedWalls.slice(4)) box(structure,'plaster',x,1.62,z,w,3.24,d)
+for (const x of [-8,8]) {
+  box(structure,'plaster',x,1.6,0,.17,3.24,12.15)
+  for (let i=0;i<8;i++) box(structure,'oak',x-Math.sign(x)*.1,1.55,-5.7+i*.26,.08,3.1,.1)
+}
+box(structure,'plaster',0,1.6,-6,16.2,3.24,.17)
+box(structure,'oak',0,1.6,-5.88,3.4,3.2,.18)
+for (const x of [-7.9,-6,-4,-2,0,2,4,6,7.9]) box(structure,'dark',x,1.62,6,.08,3.23,.08)
+for (const y of [.08,2.22,3.16]) box(structure,'dark',0,y,6,16.05,.08,.07)
+for (const z of [-4.2,-1.45,1.3,4.05]) {
+  for (const x of [-5.25,0,5.25]) box(structure,'lamp',x,3.16,z,1.85,.035,.105)
+  box(structure,'ceiling',0,3.19,z,16.0,.045,.02)
+}
+for (let i=-7;i<=7;i++) box(structure,'ceiling',i,3.19,0,.02,.045,12)
+for (let i=-7;i<=7;i++) box(structure,'plaster',i,.008,0,.012,.011,12)
+for (let i=-5;i<=5;i++) box(structure,'plaster',0,.008,i,16,.011,.012)
+
+function seat(x,z,color='textile',width=.55) {
+  box(furniture,'dark',x,.25,z,.07,.47,.07)
+  box(furniture,color,x,.5,z,width,.11,.51)
+  box(furniture,color,x,.73,z-.23,width,.43,.105)
+}
+function table(x,z,w,d) {
+  box(furniture,'oak',x,.78,z,w,.1,d)
+  for (const delta of [-.37,.37]) box(furniture,'dark',x+w*delta,.37,z,.08,.73,d*.72)
+}
+function plant(x,z) {
+  mesh(furniture,'art',new CylinderGeometry(.26,.20,.39,12),x,.195,z)
+  mesh(furniture,'wood',new CylinderGeometry(.04,.04,.82,8),x,.72,z)
+  for (const [dx,dy,dz] of [[0,1.23,0],[.20,1.1,.09],[-.18,1.07,-.08]]) {
+    mesh(furniture,'leaves',new IcosahedronGeometry(.28,1).scale(1,.74,.8),x+dx,dy,z+dz)
+  }
+}
+box(furniture,'oak',4.85,.54,2.65,2.9,1.08,.92)
+box(furniture,'paper',4.85,1.09,2.65,2.97,.07,1.06)
+box(furniture,'screen',5.09,1.28,2.68,.42,.29,.047)
+box(furniture,'rug',-5.0,.018,3.5,4.6,.032,3.42)
+box(furniture,'textile',-4.8,.24,2.8,2.8,.43,1.12)
+box(furniture,'textile',-4.8,.56,2.38,2.8,.55,.26)
+for (const x of [-5.72,-4.8,-3.89]) box(furniture,'textile',x,.5,2.88,.86,.15,.65)
+for (const x of [-6.10,-3.50]) box(furniture,'textile',x,.55,2.83,.22,.45,1.02)
+table(-4.65,4.37,1.16,.62)
+table(3.95,4.45,1.25,.63)
+for (const z of [-4.4,-1.25]) {
+  table(-5.75,z,2.74,.92)
+  for (const x of [-6.46,-5.14]) {
+    box(furniture,'screen',x,1.05,z-.08,.47,.31,.055)
+    box(furniture,'dark',x,.84,z-.09,.22,.04,.23)
+    seat(x,z+.68)
+  }
+}
+box(furniture,'rug',5.95,.017,-2.7,3.35,.028,2.8)
+table(5.95,-2.7,2.04,1.1)
+for (const x of [5.42,6.45]) {
+  seat(x,-3.52,'leather')
+  seat(x,-1.85,'leather')
+}
+box(furniture,'screen',5.88,1.78,-5.86,2.09,1.16,.068)
+box(furniture,'paper',-5.7,1.8,-5.86,1.42,1.00,.055)
+box(furniture,'art',-5.7,1.8,-5.81,1.2,.72,.055)
+plant(7.15,-5.3)
+plant(-7.2,5.1)
+plant(7.2,5.1)
+batch(structure)
+batch(furniture)
+await exportScene('concept-office',interior)

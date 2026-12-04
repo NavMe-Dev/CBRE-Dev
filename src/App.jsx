@@ -1,4 +1,4 @@
-import { lazy, Suspense, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
+import { lazy, Suspense, useRef, useState } from 'react'
 import { Building2, CarFront, ChevronLeft, ChevronRight, Dumbbell, Expand, Layers3, MapPin, Menu, X } from 'lucide-react'
 import { amenities, brochure, directions, hero, listing, photos, sublease } from './data'
 
@@ -10,14 +10,14 @@ const amenityIcons = [Building2, CarFront, Dumbbell]
 function Gallery() {
   const [category, setCategory] = useState('All')
   const [selected, setSelected] = useState(0)
-  const dialog = useRef<HTMLDialogElement>(null)
+  const dialog = useRef(null)
   const active = photos[selected]
   const visible = photos.filter(photo => category === 'All' || category === photo.category)
-  const step = (direction: number) => {
+  const step = (direction) => {
     const index = visible.indexOf(active)
     setSelected(photos.indexOf(visible[(index + direction + visible.length) % visible.length]))
   }
-  function onKey(event: KeyboardEvent) {
+  function onKey(event) {
     if (event.key === 'ArrowLeft') step(-1)
     if (event.key === 'ArrowRight') step(1)
   }
@@ -48,7 +48,7 @@ function Gallery() {
 
 function Enquiry() {
   const [status, setStatus] = useState('')
-  function prepare(event: FormEvent<HTMLFormElement>) {
+  function prepare(event) {
     event.preventDefault()
     const fields = new FormData(event.currentTarget)
     const content = ['Three Resource Square', '10815 David Taylor Drive, Charlotte, NC 28262', '', ...Array.from(fields, ([label, value]) => `${label}: ${value}`)].join('\n')
@@ -82,7 +82,7 @@ export default function App() {
   const [menu, setMenu] = useState(false)
   const [experience, setExperience] = useState(false)
   const [focus, setFocus] = useState('')
-  function inspect(id: string) {
+  function inspect(id) {
     setFocus(id)
     setExperience(true)
     document.getElementById('explore')?.scrollIntoView()

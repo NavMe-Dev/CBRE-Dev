@@ -4,14 +4,14 @@ import {
   MapPin,MapPinned,Minus,Pause,Play,Plus,RotateCcw,Search,Sun,X
 } from 'lucide-react'
 import gsap from 'gsap'
-import {distanceKm,directionsLink,mapsLink} from './geospatial/math'
-import {mapsKey,reducedMotion} from './geospatial/settings'
-import NeighbourhoodMap,{facilitySymbols,GoogleEmbed} from './geospatial/NeighbourhoodMap.jsx'
+import {distanceKm,directionsLink} from './geospatial/math'
+import {reducedMotion} from './geospatial/settings'
 import {localDate,solarTime,timeLabel} from './solar'
 import './platform.css'
 
+const facilitySymbols = {Education:'◆',Transit:'▣',Healthcare:'✚',Shopping:'●'}
 const LegacyProperty = lazy(() => import('./App.jsx'))
-const PhotorealisticMap = lazy(() => import('./geospatial/PhotorealisticMap.jsx'))
+const EsriMap = lazy(() => import('./geospatial/EsriMap.jsx'))
 const Experience3D = lazy(() => import('./three/Experience3D.jsx'))
 const profile = 'https://www.cbre.com/people/john-christenbury'
 const startMinute = 720
@@ -122,7 +122,8 @@ function Nearby({property,radius,setRadius,categories,setCategories,facilities,f
 function Explorer({data,back}) {
   const [mode,setMode] = useState('map')
   const [selected,setSelected] = useState(data.properties[0].id)
-  const [mapStatus,setMapStatus] = useState(mapsKey ? 'loading' : 'missing')
+  const [mapStatus,setMapStatus] = useState('loading')
+  const [imageryStatus,setImageryStatus] = useState('loading')
   const [mapAttempt,retryMap] = useState(0)
   const [portfolio,setPortfolio] = useState(false)
   const [details,setDetails] = useState(() => !matchMedia('(max-width: 700px)').matches)
@@ -154,12 +155,12 @@ function Explorer({data,back}) {
 
   const matches = data.properties.filter(item=>`${item.name} ${item.address} ${item.area}`.toLowerCase().includes(search.toLowerCase().trim()))
   function go(next) {
-    if (next==='map' && mode!=='map' && mapsKey) setMapStatus('loading')
+    if (next!==mode && ['map','neighbourhood'].includes(next)) {setMapStatus('loading');setImageryStatus('loading')}
     if (next==='interior') setDetails(false)
     if (next==='neighbourhood') setDetails(false)
     setMode(next)
   }
-  const issue = mapStatus==='missing' || mapStatus==='unavailable'
+  const issue = mapStatus==='unavailable'
   const local = mode==='exterior' || mode==='interior'
 
   return <main className="explorer">
@@ -177,24 +178,24 @@ function Explorer({data,back}) {
     </header>
     <div className={`explorer-stage ${local ? 'local-mode' : ''}`}>
       <Suspense fallback={<div className="map-status" role="status">Preparing the exploration environment…</div>}>
-        {mode==='map' && <>
-          {mapsKey && mapStatus!=='unavailable' && <PhotorealisticMap key={mapAttempt} {...{property,solar,controller}} properties={data.properties} onSelect={chooseProperty} onStatus={setMapStatus}/>}
-          {mapStatus==='loading' && <div className="map-status" role="status">Connecting to Google Photorealistic 3D Tiles…</div>}
-          {issue && <><GoogleEmbed property={property} satellite />
-            <div className="map-fallback overlay-panel"><strong>{mapStatus==='missing' ? 'Google 3D requires a Maps Platform key' : 'Google Photorealistic 3D Tiles are unavailable'}</strong>
-              <p>Satellite preview. Explore the exterior model and interior while the 3D map is unavailable.</p>
-              <button onClick={()=>go('exterior')}>Open exterior model</button><a href={mapsLink(property.address)} target="_blank" rel="noreferrer">Google Maps <ArrowUpRight size={13}/></a>
-              {mapStatus==='unavailable' && <button onClick={()=>{setMapStatus('loading');retryMap(n=>n+1)}}>Retry 3D map</button>}
-            </div>
-          </>}
-          {mapStatus==='ready' && <><div className="map-control overlay-panel" aria-label="Map camera controls">
+        {!local && <>
+          {!issue && <EsriMap key={`${mode}-${mapAttempt}`} {...{property,solar,controller,radius,facilities,facility}}
+            flat={mode==='neighbourhood'} properties={data.properties} onSelect={chooseProperty} onFacility={chooseFacility}
+            onStatus={setMapStatus} onImageryStatus={setImageryStatus}/>}
+          {mapStatus==='loading' && <div className="map-status" role="status">Loading the Esri property map…</div>}
+          {issue && <div className="map-fallback overlay-panel" role="alert"><strong>The interactive map could not start</strong>
+            <p>The local exterior model is still available.</p>
+            <button onClick={()=>go('exterior')}>Open exterior model</button>
+            <button onClick={()=>{setMapStatus('loading');setImageryStatus('loading');retryMap(n=>n+1)}}>Retry map</button>
+          </div>}
+          {!issue && mode==='map' && mapStatus==='ready' && <div className="map-control overlay-panel" aria-label="Map camera controls">
             <button aria-label="Focus selected property" onClick={()=>controller.current?.flyTo(property)}><Compass size={18}/></button>
             <button aria-label="Zoom map in" onClick={()=>controller.current?.zoom(.25)}><Plus size={18}/></button>
             <button aria-label="Zoom map out" onClick={()=>controller.current?.zoom(-.30)}><Minus size={18}/></button>
             <button aria-label="Stop camera flight" onClick={()=>controller.current?.stop()}><X size={18}/></button>
-          </div><p className="map-note">Model placement is approximate. Google imagery shows captured lighting.</p></>}
+          </div>}
+          {!issue && <p className="map-note" role="status">{imageryStatus==='unavailable' ? 'Esri imagery could not load.' : imageryStatus==='loading' ? 'Loading Esri imagery…' : mode==='map' ? 'Esri World Imagery · Model placement is approximate' : 'Esri World Imagery · Straight-line distances'}</p>}
         </>}
-        {mode==='neighbourhood' && <NeighbourhoodMap {...{property,radius,facilities,facility}} onFacility={chooseFacility}/>}
         {local && <Experience3D key={`${mode}-${property.id}`} {...{property,solar}} interior={mode==='interior'}/>}
       </Suspense>
       {portfolio && <section className="portfolio-panel overlay-panel" aria-label="Property selection">
@@ -212,7 +213,7 @@ function Explorer({data,back}) {
 }
 
 export default function Platform() {
-  const [entered,setEntered] = useState(false)
+  const [entered,setEntered] = useState(() => new URLSearchParams(location.search).get('view')==='map')
   const {data,error,retry} = usePortfolio()
   if (new URLSearchParams(location.search).get('view')==='details') return <><a className="legacy-return" href="/"><ArrowLeft size={17}/> Property Explorer</a><Suspense fallback={<main className="portfolio-loading" role="status">Loading property details…</main>}><LegacyProperty/></Suspense></>
   if (!entered) return <Intro enter={()=>setEntered(true)}/>

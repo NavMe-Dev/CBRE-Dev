@@ -11,14 +11,11 @@ npm run dev
 
 The default local URL is http://127.0.0.1:5173/. Vite serves the original Three Resource Square photo, amenity and enquiry experience at `/?view=details`.
 
-## Google Maps Platform configuration
+## Esri map and models
 
-1. In a billing-enabled Google Cloud project, enable **Map Tiles API** and **Maps JavaScript API**.
-2. Create a browser key with **website restrictions** for the exact preview and deployed origins, such as `http://127.0.0.1:5173/*`. Restrict API access to those two APIs.
-3. Copy `.env.example` to `.env.local`, set `VITE_GOOGLE_MAPS_API_KEY`, and restart Vite. For static hosting, make the same value available at build time and redeploy the freshly built `dist/`. The key is public client configuration. Keep private credentials out of the client.
-4. Open the Globe, verify Google and third-party tile attribution, and check that both site labels and model overlays appear. Verify the ground-height samples and conceptual alignment on both properties. Open Neighbourhood and verify the radius and facilities render over the flat Google road map.
+The globe and the flat neighbourhood view use Esri World Imagery through Cesium’s ArcGIS MapServer imagery provider. The current public imagery endpoint requires no browser key. Cesium displays the service attribution. The model overlays use county address-point coordinates, approximate headings, and a flat WGS84 ellipsoid ground surface. The base imagery retains its captured lighting. Time changes still drive the scene clock and the dedicated exterior and interior lighting.
 
-With no key or with unavailable Google services, the UI shows a Google satellite or road-map embed. The local exterior models, interiors, facility calculations and walkthrough controls remain available. Google tile imagery retains its captured lighting. The selected time drives Cesium’s scene clock and recalculates the sun, sky, shadow-casting light and indoor fixtures in the local 3D scenes.
+Visitors can select a building or its map label, then explore the property and interior. The flat neighbourhood map shows an adjustable radius and sourced facility markers. If the imagery service cannot load, the globe can still show the georeferenced models. If WebGL cannot start, the explorer offers the separate exterior viewer.
 
 ## Source and verification
 

@@ -1,6 +1,6 @@
 import { lazy, Suspense, useRef, useState } from 'react'
 import { Building2, CarFront, ChevronLeft, ChevronRight, Dumbbell, Expand, Layers3, MapPin, Menu, X } from 'lucide-react'
-import { amenities, brochure, directions, hero, listing, photos, sublease } from './data'
+import { amenities, brochure, hero, listing, photos, sublease } from './data'
 
 const Viewer = lazy(() => import('./Viewer'))
 const navigation = [['Overview', 'overview'], ['Explore 3D', 'explore'], ['Amenities', 'amenities'], ['Gallery', 'gallery'], ['Location', 'location']]
@@ -137,8 +137,8 @@ export default function App() {
         <p className="eyebrow">Charlotte, North Carolina</p><h2>University Research Park</h2>
         <p>10815 David Taylor Drive<br />Charlotte, NC 28262</p>
         <p>The surrounding University area includes UNC Charlotte and retail near Mallard Creek Church Road. Interstate 85 serves the broader area.</p>
-        <a className="button dark" href={directions} target="_blank" rel="noreferrer">Open in Google Maps</a>
-      </div><iframe title="Interactive map of Three Resource Square" src="https://www.google.com/maps?q=10815%20David%20Taylor%20Drive%2C%20Charlotte%2C%20NC%2028262&z=15&output=embed" loading="lazy" referrerPolicy="strict-origin-when-cross-origin" allowFullScreen /></div></section>
+        <a className="button dark" href="/?view=map">Open the Esri property map</a>
+      </div><img src="/images/property.jpg" alt="Three Resource Square and its landscaped grounds" loading="lazy" /></div></section>
       <Enquiry />
     </main>
     <footer><div className="shell footer-inner"><div><strong>Three Resource Square</strong><span>Independent property demonstration</span></div><span>Powered by <strong>MetaDigi Labs</strong></span></div></footer>

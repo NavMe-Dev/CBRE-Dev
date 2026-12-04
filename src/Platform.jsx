@@ -1,14 +1,15 @@
 import {lazy,Suspense,useCallback,useEffect,useMemo,useRef,useState} from 'react'
 import {
   ArrowLeft,ArrowUpRight,Building2,ChevronDown,Compass,Globe2,Layers3,Maximize,Minimize,
-  MapPin,MapPinned,Minus,Orbit,Plus,RotateCcw,RotateCw,Search,Sunrise,Sunset,X
+  MapPin,MapPinned,Minus,Orbit,Plus,RotateCcw,RotateCw,Search,X
 } from 'lucide-react'
 import gsap from 'gsap'
 import {distanceKm,directionsLink} from './geospatial/math'
 import {googleKey,googleMapId,reducedMotion} from './geospatial/settings'
 import {loadCatalog} from './services/propertyService'
 import {atmosphereFor} from './three/atmosphere'
-import {dayEvents,localDate,solarTime,timeLabel} from './solar'
+import BuildingFloors from './three/BuildingFloors'
+import {dayEvents,localDate,solarTime,timeLabel,timelineStart,wrapMinute} from './solar'
 import './platform.css'
 
 const facilitySymbols = {Education:'◆',Transit:'▣',Healthcare:'✚',Shopping:'●'}
@@ -18,8 +19,7 @@ const EsriMap = lazy(() => import('./geospatial/EsriMap.jsx'))
 const loadExperience = () => import('./three/Experience3D.jsx')
 const Experience3D = lazy(loadExperience)
 const profile = 'https://www.cbre.com/people/john-christenbury'
-const startMinute = 720
-const maxMinute = 1439
+const maxMinute = 1440
 const minMinute = 0
 
 function Intro({enter}) {
@@ -37,6 +37,7 @@ function Intro({enter}) {
       <span className="platform-eyebrow"><MapPin size={15} /> Charlotte, North Carolina</span>
       <h1>John<br />Christenbury<span>.</span></h1>
       <p className="executive-role">Executive Vice President <span>·</span> CBRE Tenant Representation</p>
+      <p className="executive-description">John works within CBRE’s Tenant Representation Group, where he focuses on the needs of Tenants. He serves as their strategic advisor, lowering real estate costs and occupancy risks, while maximizing workplace flexibility and productivity. His clients find the knowledge of their industry and powerful network as an added resource to real estate experience.</p>
       <div className="executive-actions">
         <button className="platform-primary" onClick={enter}><Globe2 size={19} /> Explore Properties</button>
         <a href={profile} target="_blank" rel="noreferrer">Official CBRE profile <ArrowUpRight size={15}/></a>
@@ -59,11 +60,18 @@ function usePortfolio() {
   return {...result,retry:() => {setResult({data:null,error:false});retry(value=>value+1)}}
 }
 
-function TimeControls({minute,setMinute,sunrise,sunset}) {
-  return <section className="time-strip" aria-label="24-hour lighting">
-    <button type="button" aria-label="Jump to sunrise" title="Sunrise" disabled={sunrise==null} onClick={()=>setMinute(sunrise)}><Sunrise size={17}/></button>
-    <input aria-label="Time of day" aria-valuetext={timeLabel(minute)} type="range" min={minMinute} max={maxMinute} step={1} value={minute} onChange={event=>setMinute(Number(event.target.value))}/>
-    <button type="button" aria-label="Jump to sunset" title="Sunset" disabled={sunset==null} onClick={()=>setMinute(sunset)}><Sunset size={17}/></button>
+function HorizonIcon({setting}) {
+  return <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path d="M2 17h20M4 21h16M6.5 17a5.5 5.5 0 0 1 11 0M4.5 10l1.5 1.5m13.5-1.5L18 11.5"/>
+    {setting ? <path d="M12 2v6m-2.5-2.5L12 8l2.5-2.5"/> : <path d="M12 8V2M9.5 4.5 12 2l2.5 2.5"/>}
+  </svg>
+}
+
+function TimeControls({elapsed,setElapsed,minute,start,sunrise,sunset}) {
+  return <section className="time-strip" aria-label="24-hour lighting from before sunrise">
+    <button type="button" className="sunrise-icon" aria-label="Jump to sunrise" title="Sunrise" disabled={sunrise==null} onClick={()=>setElapsed(wrapMinute(sunrise-start))}><HorizonIcon/></button>
+    <input aria-label="Time of day" aria-valuetext={timeLabel(minute)} type="range" min={minMinute} max={maxMinute} step={1} value={elapsed} onChange={event=>setElapsed(Number(event.target.value))}/>
+    <button type="button" className="sunset-icon" aria-label="Jump to sunset" title="Sunset" disabled={sunset==null} onClick={()=>setElapsed(wrapMinute(sunset-start))}><HorizonIcon setting/></button>
   </section>
 }
 
@@ -140,13 +148,15 @@ function Explorer({data,back}) {
   const property = data.properties.find(item=>item.id===selected) ?? data.properties[0]
   const level = floorByProperty[property.id] ?? 0
   const onLevel = floor => setFloorByProperty(previous=>({...previous,[property.id]:floor}))
-  const [minute,setMinute] = useState(startMinute)
+  const [elapsed,setElapsed] = useState(0)
   const [date] = useState(() => {
     const now = localDate(property.timezone)
     return `${now.year}-${now.month}-${now.day}`
   })
-  const solar = useMemo(()=>solarTime(date,minute,property),[date,minute,property])
   const sunEvents = useMemo(()=>dayEvents(date,property),[date,property])
+  const start = timelineStart(sunEvents)
+  const minute = wrapMinute(start+elapsed)
+  const solar = useMemo(()=>solarTime(date,start+elapsed,property),[date,start,elapsed,property])
   const colourGrade = atmosphereFor(solar)
   const facilities = useMemo(() => data.facilities.map(item=>({...item,distance:distanceKm(property,item)}))
     .filter(item=>item.distance<=radius && categories.includes(item.category) && `${item.name} ${item.address}`.toLowerCase().includes(facilitySearch.trim().toLowerCase())).sort((a,b)=>a.distance-b.distance),[data,property,radius,categories,facilitySearch])
@@ -162,14 +172,18 @@ function Explorer({data,back}) {
     setNeighbourhood(false)
     setShowNearby(true)
     if (basemap==='street') setBasemap('satellite')
-    controller.current?.flyTo(next)
+    controller.current?.flyTo(next,mode==='exterior')
     if(next.exterior) loadExperience().then(module=>module.preloadExterior(next.exterior)).catch(()=>{})
-  },[data,basemap])
+  },[data,basemap,mode])
 
   const matches = data.properties.filter(item=>`${item.name} ${item.address} ${item.area}`.toLowerCase().includes(search.toLowerCase().trim()))
   function go(next,floor=false) {
     if(next===mode)return
-    if(next==='exterior') setEntryPose(controller.current?.modelView(property) ?? null)
+    if(next==='exterior') {
+      setEntryPose(controller.current?.modelView(property) ?? null)
+      if (basemap==='street') setBasemap('satellite')
+      controller.current?.flyTo(property,true)
+    }
     setStartWithFloor(next==='interior' && floor)
     setSceneReady(false)
     setDetails(next==='exterior' || (next==='map' && Boolean(selected)))
@@ -200,7 +214,8 @@ function Explorer({data,back}) {
   }
   const issue = mapStatus==='unavailable'
   const interior = mode==='interior'
-  const local = mode==='exterior' || interior
+  const mapExterior = mode==='exterior' && !issue
+  const local = (mode==='exterior' && issue) || interior
 
 
   return <main className="explorer">
@@ -217,15 +232,15 @@ function Explorer({data,back}) {
       </div>
     </header>
     <div className={`explorer-workspace ${interior ? 'is-local' : ''}`}>
-    <div className={`explorer-stage ${local ? 'local-mode' : ''} ${interior && sceneReady ? 'interior-active' : mode==='exterior' ? 'exterior-active' : ''}`}>
+    <div className={`explorer-stage ${local ? 'local-mode' : ''} ${interior && sceneReady ? 'interior-active' : mapExterior ? 'map-exterior' : local && mode==='exterior' ? 'exterior-active' : ''}`}>
       <Suspense fallback={<div className="map-status" role="status">Preparing the exploration environment…</div>}>
         {!issue && <div className="explorer-map-frame">
-          <EsriMap key={mapAttempt} {...{property,solar,controller,radius,facilities,facility,selected,basemap,showNearby}}
+          <EsriMap key={mapAttempt} {...{property,solar,controller,radius,facilities,facility,selected,basemap,showNearby}} level={mapExterior ? level : 0}
             properties={data.properties} onSelect={chooseProperty} onFacility={id=>{chooseFacility(id);setNeighbourhood(true)}}
             onStatus={setMapStatus} onImageryStatus={setImageryStatus} onOrbitChange={setOrbiting}/>
           {basemap==='satellite' && <div className="satellite-grade" aria-hidden="true" style={{
-            '--cool-grade':(1-colourGrade.dusk)*(.16+.32*colourGrade.twilight+.12*(1-colourGrade.daylight)),
-            '--warm-grade':colourGrade.dusk*.9
+            '--cool-grade':(1-Math.max(colourGrade.dusk,colourGrade.dawn))*(.16+.32*colourGrade.twilight+.12*(1-colourGrade.daylight)),
+            '--warm-grade':Math.max(colourGrade.dawn*.68,colourGrade.dusk*.9)
           }}/>}
           {interior && <button className="site-map-return" aria-label="Exit walkthrough and return to site map" onClick={()=>go('map')}><ArrowLeft size={15}/> Site map</button>}
         </div>}
@@ -236,7 +251,7 @@ function Explorer({data,back}) {
             <button onClick={()=>go('exterior')}>Open exterior model</button>
             <button onClick={()=>{setMapStatus('loading');setImageryStatus('loading');retryMap(n=>n+1)}}>Retry map</button>
           </div>}
-          {!issue && mode==='map' && mapStatus==='ready' && <div className="map-control overlay-panel" aria-label="Map camera controls">
+          {!issue && mapStatus==='ready' && <div className="map-control overlay-panel" aria-label="Map camera controls">
             <button aria-label={selected ? 'Front view' : 'Fit properties on map'} title={selected ? 'Front view' : 'Fit properties on map'} onClick={()=>selected ? controller.current?.flyTo(property) : controller.current?.regional()}><Compass size={18}/></button>
             {selected && <>
               <button aria-label="Orbit building" aria-pressed={orbiting} title={orbiting?'Unlock map navigation':'Orbit building'} onClick={()=>orbiting ? controller.current?.unlockOrbit() : controller.current?.flyTo(property)}><Orbit size={18}/></button>
@@ -260,7 +275,8 @@ function Explorer({data,back}) {
           </Suspense>
         </>}
       </Suspense>
-      <TimeControls {...{minute,setMinute}} {...sunEvents}/>
+      {mapExterior && <BuildingFloors {...{property,level,onLevel}} onEnter={()=>go('interior',true)}/>}
+      <TimeControls {...{elapsed,setElapsed,minute,start}} {...sunEvents}/>
       {!local && !issue && <div className="map-layer-switch" aria-label="Map layers">
         {[['street','Map'],['satellite','Satellite'],...(googleKey?[['photorealistic','Photorealistic']]:[])].map(([key,label])=>
           <button key={key} aria-pressed={basemap===key} onClick={()=>changeBasemap(key)}>{label}</button>)}

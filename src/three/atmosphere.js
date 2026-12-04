@@ -11,6 +11,7 @@ export function atmosphereFor(solar) {
   const golden=smooth(-.028,.065,elevation)*(1-smooth(.105,.39,elevation))
   return {
     daylight,twilight,golden,
+    dawn:solar.evening ? 0 : twilight*.7,
     dusk:solar.evening ? Math.min(1,twilight+golden*.27) : 0,
     evening:solar.evening,
     direct:Math.max(0,Math.sin(elevation))*3.35,

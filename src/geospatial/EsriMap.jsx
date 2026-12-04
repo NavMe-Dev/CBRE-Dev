@@ -2,7 +2,7 @@ import {useEffect,useRef} from 'react'
 import {
   ArcGisMapServerImageryProvider, createGooglePhotorealistic3DTileset, Cartographic, Viewer, Cartesian2, Cartesian3, Rectangle, Matrix4, HeightReference, DistanceDisplayCondition, PinBuilder,
   HeadingPitchRange, HeadingPitchRoll, BoundingSphere, Color, Math as CesiumMath, LabelStyle,
-  VerticalOrigin, ScreenSpaceEventHandler, ScreenSpaceEventType, Model, Transforms, JulianDate
+  VerticalOrigin, CustomShader, UniformType, ScreenSpaceEventHandler, ScreenSpaceEventType, Model, Transforms, JulianDate
 } from 'cesium'
 import 'cesium/Build/Cesium/Widgets/widgets.css'
 import {googleKey,reducedMotion} from './settings'
@@ -13,12 +13,31 @@ const ink = Color.fromCssColorString('#081e18')
 const service = 'https://services.arcgisonline.com/ArcGIS/rest/services'
 const facilityColors = {Education:'#b2d8a2',Transit:'#a2d5ec',Healthcare:'#f1afb6',Shopping:'#efd99a'}
 
-export default function EsriMap({properties,property,solar,onSelect,onFacility,onStatus,onImageryStatus,onOrbitChange,controller,facilities,radius,facility,selected,basemap,showNearby}) {
+function floorShader(origin,up) {
+  return new CustomShader({
+    uniforms:{
+      u_origin:{type:UniformType.VEC3,value:origin},
+      u_up:{type:UniformType.VEC3,value:up},
+      u_floorBand:{type:UniformType.VEC2,value:new Cartesian2(-1000,-999)}
+    },
+    fragmentShaderText:`
+      void fragmentMain(FragmentInput fsInput,inout czm_modelMaterial material) {
+        float h=dot(fsInput.attributes.positionWC-u_origin,u_up);
+        float selected=smoothstep(u_floorBand.x,u_floorBand.x+.32,h)*
+          (1.0-smoothstep(u_floorBand.y-.32,u_floorBand.y,h));
+        material.diffuse=mix(material.diffuse,vec3(.92,.57,.27),selected*.30);
+        material.emissive+=vec3(.23,.105,.035)*selected*.62;
+      }
+    `
+  })
+}
+
+export default function EsriMap({properties,property,solar,onSelect,onFacility,onStatus,onImageryStatus,onOrbitChange,controller,facilities,radius,facility,selected,basemap,showNearby,level}) {
   const photorealistic = basemap==='photorealistic'
   const host = useRef(null)
   const state = useRef(null)
   const callbacks = useRef(null)
-  callbacks.current = {onSelect,onFacility,onStatus,onImageryStatus,onOrbitChange,property,selected,basemap}
+  callbacks.current = {onSelect,onFacility,onStatus,onImageryStatus,onOrbitChange,property,selected,basemap,level}
 
   useEffect(() => {
     let viewer
@@ -26,6 +45,7 @@ export default function EsriMap({properties,property,solar,onSelect,onFacility,o
     let flight = 0
     const models = new Map()
     const heights = new Map()
+    const floorShaders = new Map()
     let orbitTarget = null
     const imagery = new Map()
     let imageryRequest=0
@@ -63,7 +83,7 @@ export default function EsriMap({properties,property,solar,onSelect,onFacility,o
       highlight(null)
     }
 
-    function flyTo(item) {
+    function flyTo(item,context=false) {
       if (!alive) return
       const count = ++flight
       viewer.camera.cancelFlight()
@@ -72,8 +92,8 @@ export default function EsriMap({properties,property,solar,onSelect,onFacility,o
       const target = Cartesian3.fromDegrees(item.lng,item.lat,height+8)
       const offset = new HeadingPitchRange(
         CesiumMath.toRadians(item.cameraHeading ?? 250),
-        CesiumMath.toRadians(-15),
-        canvas.clientWidth<560 ? 210 : 165
+        CesiumMath.toRadians(context ? -28 : -15),
+        context ? (canvas.clientWidth<560 ? 335 : 275) : (canvas.clientWidth<560 ? 210 : 165)
       )
       viewer.camera.flyToBoundingSphere(new BoundingSphere(target,43), {
         offset,
@@ -87,6 +107,16 @@ export default function EsriMap({properties,property,solar,onSelect,onFacility,o
           highlight(item.id)
         }
       })
+      viewer.scene.requestRender()
+    }
+
+    function updateFloor() {
+      const {selected,level}=callbacks.current
+      for(const [id,{shader,rise}] of floorShaders) {
+        shader.setUniform('u_floorBand',id===selected && level>0
+          ? new Cartesian2((level-1)*rise,level*rise)
+          : new Cartesian2(-1000,-999))
+      }
       viewer.scene.requestRender()
     }
 
@@ -163,7 +193,7 @@ export default function EsriMap({properties,property,solar,onSelect,onFacility,o
     }
 
     const active = {
-      viewer, flyTo, highlight, models, regional, nearby, loadImagery, rotateBuilding, unlockOrbit, modelView,
+      viewer, flyTo, highlight, models, regional, nearby, loadImagery, rotateBuilding, unlockOrbit, modelView, updateFloor,
       stop:() => {flight++;viewer.camera.cancelFlight()},
       zoom:step => {
         const range=orbitTarget ? Cartesian3.magnitude(viewer.camera.position) : viewer.camera.positionCartographic.height
@@ -226,6 +256,14 @@ export default function EsriMap({properties,property,solar,onSelect,onFacility,o
         incrementallyLoadTextures:true
       })
       if (!alive) {model.destroy();return}
+      const up=Cartesian3.fromRadians(
+        CesiumMath.toRadians(item.lng),CesiumMath.toRadians(item.lat),0,viewer.scene.globe.ellipsoid
+      )
+      viewer.scene.globe.ellipsoid.geodeticSurfaceNormal(up,up)
+      const shader=floorShader(center,up)
+      model.customShader=shader
+      floorShaders.set(item.id,{shader,rise:item.floorRise ?? 3.66})
+      updateFloor()
       model.errorEvent.addEventListener(() => {
         if (alive) canvas.dataset.failedModels = [canvas.dataset.failedModels,item.id].filter(Boolean).join(',')
       })
@@ -298,6 +336,7 @@ export default function EsriMap({properties,property,solar,onSelect,onFacility,o
       if (state.current === active) state.current = null
       handler.destroy()
       viewer.destroy()
+      for(const {shader} of floorShaders.values()) if(!shader.isDestroyed()) shader.destroy()
     }
   },[properties,controller,photorealistic])
 
@@ -306,6 +345,7 @@ export default function EsriMap({properties,property,solar,onSelect,onFacility,o
   },[basemap,photorealistic])
 
   useEffect(() => {state.current?.highlight(selected)},[selected])
+  useEffect(() => {state.current?.updateFloor()},[selected,level,photorealistic])
 
   useEffect(() => {
     const current = state.current

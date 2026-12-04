@@ -51,6 +51,12 @@ export function dayEvents(date,property) {
   return {sunrise:minute(sunrise),sunset:minute(sunset)}
 }
 
+export const wrapMinute = minute => ((minute % 1440)+1440)%1440
+
+export function timelineStart({sunrise}) {
+  return sunrise==null ? 0 : sunrise-55
+}
+
 export function timeLabel(minute) {
   const hour = Math.floor(minute / 60)
   return `${String(hour % 12 || 12).padStart(2,'0')}:${String(minute % 60).padStart(2,'0')} ${hour < 12 ? 'AM' : 'PM'}`

@@ -6,6 +6,7 @@ import gsap from 'gsap'
 import {ChevronDown,ChevronLeft,ChevronRight,ChevronUp,Compass,RotateCcw} from 'lucide-react'
 import {fixedWalls,objects,rooms} from './layout'
 import FloorPlan,{roomBounds} from './FloorPlan'
+import BuildingFloors from './BuildingFloors'
 import Atmosphere,{scenePalette} from './DaylightSky.jsx'
 import {atmosphereFor} from './atmosphere'
 import {reducedMotion} from '../geospatial/settings'
@@ -39,6 +40,7 @@ function Model({url,interior,level,theme,view,solar}) {
       node.receiveShadow = true
       if (!interior || view==='dollhouse' || ['oak','textile'].includes(node.material.name)) {
         node.material = node.material.clone()
+        if(!interior) node.userData.baseColour=node.material.color.clone()
         if (interior && theme === 'stone' && ['oak','textile'].includes(node.material.name)) node.material.color.set(node.material.name === 'oak' ? '#736760' : '#605b70')
         else if (level % 2 === 0 && node.material.name === 'textile') node.material.color.set('#456879')
         node.userData.localMaterial = true
@@ -64,14 +66,11 @@ function Model({url,interior,level,theme,view,solar}) {
     const animation = gsap.timeline({defaults:{duration:reducedMotion()?0:.38},onUpdate:invalidate})
     for (const item of copy.getObjectByName('Building')?.children ?? []) {
       const floor = Number(item.name.replace('Floor_',''))
-      const above = level>0 && (item.name==='Roof' || floor>level)
       item.traverse(mesh=>{
         if (!(mesh instanceof Mesh)) return
-        mesh.material.transparent = true
-        mesh.material.depthWrite = !above
-        mesh.castShadow = !above
-        const opacity = above ? 0 : 1
-        animation.to(mesh.material,{opacity},0)
+        const color=mesh.userData.baseColour.clone()
+        if(level>0 && floor===level) color.lerp(new Color('#f7b86f'),.26)
+        animation.to(mesh.material.color,{r:color.r,g:color.g,b:color.b},0)
       })
     }
     invalidate()
@@ -343,11 +342,7 @@ export default function Experience3D({property,solar,interior,level,onLevel,onEn
         </Suspense>
       </ModelBoundary>
     </div>}
-    {!interior && <div className="building-levels overlay-panel" aria-label="Building floors">
-      <strong>Building floors</strong>
-      {[0,...Array.from({length:property.floorCount},(_,index)=>property.floorCount-index)].map(floor=><button key={floor} aria-pressed={floor===level} onClick={()=>onLevel(floor)}>{floor ? `Floor ${floor}` : 'All floors'}</button>)}
-      {level>0 && <button className="platform-primary" onClick={onEnter}>Enter Floor {level}</button>}
-    </div>}
+    {!interior && <BuildingFloors {...{property,level,onLevel,onEnter}}/>}
     {!interior ? <div className="local-actions overlay-panel">
       <button onClick={() => setCommand({kind:'front'})} aria-label="Reset exterior camera"><RotateCcw size={17}/> Reset view</button>
       <button onClick={() => setCommand({kind:'rear'})}><Compass size={17}/> Rear elevation</button>

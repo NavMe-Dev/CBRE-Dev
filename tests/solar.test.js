@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import {dayEvents,solarTime,timeLabel} from '../src/solar.js'
+import {dayEvents,solarTime,timeLabel,timelineStart,wrapMinute} from '../src/solar.js'
 import {atmosphereFor} from '../src/three/atmosphere.js'
 import {distanceKm} from '../src/geospatial/math.js'
 
@@ -57,4 +57,14 @@ test('dawn and dusk keep warm direct light and dusk gives way to practical light
   assert(noon.direct > dusk.direct)
   assert(night.furnitureLighting > noon.furnitureLighting)
   assert.equal(night.direct,0)
+})
+
+test('the timeline runs from pre-dawn through the following pre-dawn', () => {
+  const date='2026-12-04'
+  const {sunrise,sunset}=dayEvents(date,charlotte)
+  const start=timelineStart({sunrise})
+  assert(start<sunrise && sunrise<sunset)
+  assert(solarTime(date,start,charlotte).altitude<-.1)
+  assert.equal(wrapMinute(start+1440),start)
+  assert.equal(wrapMinute(sunset-start),sunset-start)
 })

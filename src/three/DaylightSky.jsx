@@ -54,15 +54,15 @@ void main(){
 `
 
 export function scenePalette(atmosphere) {
-  const {daylight,twilight,golden,dusk}=atmosphere
+  const {daylight,twilight,golden,dawn,dusk}=atmosphere
   // Dominant footage colours: saturated blue sky and a deep amber sunset.
   const zenith=new Color('#071848').lerp(new Color('#1759c7'),daylight).lerp(new Color('#ad4214'),dusk*.72)
-  const horizon=new Color('#2c50a0').lerp(new Color('#77bcf3'),daylight).lerp(new Color('#ffad27'),dusk)
+  const horizon=new Color('#2c50a0').lerp(new Color('#77bcf3'),daylight).lerp(new Color('#ffc18b'),dawn).lerp(new Color('#ffad27'),dusk)
   const ground=new Color('#18284b').lerp(new Color('#768a9d'),daylight).lerp(new Color('#65301c'),dusk*.86)
-  const glow=new Color('#497ce3').lerp(new Color('#ffbf45'),dusk)
+  const glow=new Color('#497ce3').lerp(new Color('#ffc28d'),dawn).lerp(new Color('#ffbf45'),dusk)
   const sunlight=new Color('#fff1d6').lerp(new Color('#ffa454'),Math.max(golden*.75,dusk*.88))
   const windowLight=new Color('#9abfff').lerp(new Color('#d8ecff'),daylight)
-    .lerp(new Color('#ffb171'),dusk*.89).lerp(new Color('#a4c9ff'),twilight*(1-dusk)*.35)
+    .lerp(new Color('#ffd5ae'),dawn*.42).lerp(new Color('#ffb171'),dusk*.89).lerp(new Color('#a4c9ff'),twilight*(1-dusk)*.35)
   return {zenith,horizon,ground,glow,sunlight,windowLight}
 }
 

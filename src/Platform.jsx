@@ -1,7 +1,7 @@
 import {lazy,Suspense,useCallback,useEffect,useMemo,useRef,useState} from 'react'
 import {
-  ArrowLeft,ArrowUpRight,Building2,Check,ChevronDown,Compass,Globe2,Layers3,Maximize,Minimize,
-  MapPin,MapPinned,Minus,Pause,Play,Plus,RotateCcw,Search,Sun,X
+  ArrowLeft,ArrowUpRight,Building2,ChevronDown,Compass,Globe2,Layers3,Maximize,Minimize,
+  MapPin,MapPinned,Minus,Plus,Search,X
 } from 'lucide-react'
 import gsap from 'gsap'
 import {distanceKm,directionsLink} from './geospatial/math'
@@ -58,39 +58,12 @@ function usePortfolio() {
   return {...result,retry:() => {setResult({data:null,error:false});retry(value=>value+1)}}
 }
 
-function TimeControls({property,minute,setMinute,date,setDate,solar}) {
-  const [playing,setPlaying] = useState(false)
-  const [speed,setSpeed] = useState(1)
-  const [live,setLive] = useState(false)
-  const sync = useCallback(()=>{
-    const now=localDate(property.timezone)
-    setDate(`${now.year}-${now.month}-${now.day}`)
-    setMinute(Number(now.hour)*60+Number(now.minute))
-  },[property.timezone,setDate,setMinute])
-  useEffect(()=>{
-    if(!live)return
-    sync()
-    const timer=setInterval(sync,1000)
-    return ()=>clearInterval(timer)
-  },[live,sync])
-  useEffect(() => {
-    if (!playing) return
-    const timer = setInterval(() => setMinute(previous => previous + 5*speed > maxMinute ? minMinute : previous + 5*speed),200)
-    return () => clearInterval(timer)
-  },[playing,speed,setMinute])
-  return <section className="time-dock overlay-panel" aria-label="Time simulation">
-    <div className="time-readout"><Sun size={19}/><div><span>Local solar time</span><output htmlFor="solar-minute">{timeLabel(minute)}</output></div></div>
-    <div className="timeline"><input aria-label="Time of day" id="solar-minute" type="range" min={minMinute} max={maxMinute} step={1} value={minute} onChange={event=>{setLive(false);setMinute(Number(event.target.value))}} />
-      <div aria-hidden="true" className="time-ticks">{timeTicks.map(tick => <span key={tick} style={{left:`${(tick-minMinute)/(maxMinute-minMinute)*100}%`}}>{timeLabel(tick).replace(':00','')}</span>)}</div>
+function TimeControls({minute,setMinute}) {
+  return <section className="time-strip" aria-label="24-hour lighting">
+    <div className="time-track"><input aria-label="Time of day" id="solar-minute" type="range" min={minMinute} max={maxMinute} step={1} value={minute} onChange={event=>setMinute(Number(event.target.value))}/>
+      <div aria-hidden="true" className="time-track-labels">{timeTicks.map((tick,index)=><span key={tick} style={{left:`${tick/maxMinute*100}%`}}>{['00:00','06:00','12:00','18:00','24:00'][index]}</span>)}</div>
     </div>
-    <div className="time-buttons">
-      <button aria-label={playing ? 'Pause time' : 'Play time'} onClick={() => {setLive(false);setPlaying(!playing)}}>{playing ? <Pause size={17}/> : <Play size={17}/>}</button>
-      <button aria-label="Reset time to now" onClick={() => {setPlaying(false);sync();setSpeed(1)}}><RotateCcw size={17}/></button>
-      <button aria-pressed={live} onClick={()=>{setPlaying(false);setLive(!live)}}>Live</button>
-      <select value={speed} aria-label="Playback speed" onChange={event=>setSpeed(Number(event.target.value))}><option value={1}>1×</option><option value={2}>2×</option><option value={4}>4×</option></select>
-      <input type="date" aria-label="Simulation date" value={date} min="1900-01-01" max="2100-12-31" onChange={event => {if (event.target.value && event.target.validity.valid) {setLive(false);setDate(event.target.value)}}} />
-    </div>
-    <p className="solar-description">{property.timezone.replaceAll('_',' ')} · Sun {Math.round(Math.abs(solar.altitude)*180/Math.PI)}° {solar.altitude<0 ? 'below' : 'above'} horizon</p>
+    <output htmlFor="solar-minute">{timeLabel(minute)}</output>
   </section>
 }
 
@@ -133,8 +106,6 @@ function Nearby({property,radius,setRadius,categories,setCategories,facilities,f
   </section>
 }
 
-const mapViewFor = mode => mode==='neighbourhood' ? 'neighbourhood' : 'map'
-
 function Explorer({data,back}) {
   const [mode,setMode] = useState('map')
   const [floorByProperty,setFloorByProperty] = useState({})
@@ -146,12 +117,14 @@ function Explorer({data,back}) {
     document.addEventListener('fullscreenchange',onChange)
     return ()=>document.removeEventListener('fullscreenchange',onChange)
   },[])
-  const [selected,setSelected] = useState(data.properties[0].id)
+  const [selected,setSelected] = useState(null)
+  const [basemap,setBasemap] = useState('street')
+  const [neighbourhood,setNeighbourhood] = useState(false)
+  const [showNearby,setShowNearby] = useState(false)
   const [mapStatus,setMapStatus] = useState('loading')
   const [imageryStatus,setImageryStatus] = useState('loading')
   const [mapAttempt,retryMap] = useState(0)
-  const [portfolio,setPortfolio] = useState(false)
-  const [details,setDetails] = useState(() => !matchMedia('(max-width: 700px)').matches)
+  const [details,setDetails] = useState(false)
   const [search,setSearch] = useState('')
   const [radius,setRadius] = useState(data.properties[0].radius ?? 5)
   const [categories,setCategories] = useState(Object.keys(facilitySymbols))
@@ -161,7 +134,7 @@ function Explorer({data,back}) {
   const level = floorByProperty[property.id] ?? 0
   const onLevel = floor => setFloorByProperty(previous=>({...previous,[property.id]:floor}))
   const [minute,setMinute] = useState(startMinute)
-  const [date,setDate] = useState(() => {
+  const [date] = useState(() => {
     const now = localDate(property.timezone)
     return `${now.year}-${now.month}-${now.day}`
   })
@@ -177,43 +150,65 @@ function Explorer({data,back}) {
     setRadius(next.radius ?? 5)
     setFacilityId('')
     setDetails(true)
-    setPortfolio(false)
-  },[data])
+    setNeighbourhood(false)
+    setShowNearby(true)
+    if (basemap==='street') setBasemap('satellite')
+    controller.current?.flyTo(next)
+  },[data,basemap])
 
   const matches = data.properties.filter(item=>`${item.name} ${item.address} ${item.area}`.toLowerCase().includes(search.toLowerCase().trim()))
   function go(next) {
-    if (mapViewFor(next) && mapViewFor(next)!==mapViewFor(mode)) {
-      setMapStatus('loading')
-      setImageryStatus('loading')
-    }
-    if (next!=='map') setDetails(false)
+    if(next!=='map') setDetails(false)
+    if(next==='map' && selected) setDetails(true)
+    setNeighbourhood(false)
     setGoogleNearby(false)
     setMode(next)
+  }
+  function showPortfolio() {
+    setMode('map')
+    setSelected(null)
+    setFacilityId('')
+    setDetails(false)
+    setNeighbourhood(false)
+    setShowNearby(false)
+    setBasemap('street')
+    controller.current?.regional()
+  }
+  function openNeighbourhood() {
+    const next=!neighbourhood
+    setMode('map')
+    setNeighbourhood(next)
+    setShowNearby(next)
+    if(next) controller.current?.nearby(property,radius)
+  }
+  function changeBasemap(next) {
+    if ((next==='photorealistic') !== (basemap==='photorealistic')) setMapStatus('loading')
+    setBasemap(next)
   }
   const issue = mapStatus==='unavailable'
   const interior = mode==='interior'
   const local = mode==='exterior' || interior
-  const mapView = mapViewFor(mode)
+
 
   return <main className="explorer">
     <header className="explorer-header">
       <button className="explorer-brand" onClick={back} aria-label="Return to executive introduction"><img src="/images/cbre.svg" alt="CBRE"/><span>Property Explorer</span></button>
       <div className="explorer-tabs" aria-label="Environment">
-        <button aria-label="Globe" aria-pressed={mode==='map'} onClick={()=>go('map')}><Globe2 size={16}/> Globe</button>
-        <button aria-label="Neighbourhood" aria-pressed={mode==='neighbourhood'} onClick={()=>go('neighbourhood')}><MapPinned size={16}/> Neighbourhood</button>
+        <button aria-label="Globe" aria-pressed={mode==='map'} onClick={showPortfolio}><Globe2 size={16}/> Portfolio</button>
+        <button aria-label="Neighbourhood" aria-pressed={neighbourhood} onClick={openNeighbourhood}><MapPinned size={16}/> Neighbourhood</button>
         {local && <button aria-label="Return to map" onClick={()=>go('map')} className="back-map"><ArrowLeft size={16}/> Return to map</button>}
       </div>
       <div className="explorer-header-actions">
         {document.fullscreenEnabled && <button aria-label={full?'Exit full screen':'Full screen'} onClick={()=>{(full?document.exitFullscreen():document.querySelector('.explorer').requestFullscreen()).catch(()=>{})}}>{full?<Minimize size={17}/>:<Maximize size={17}/>}</button>}
-        <button aria-label="Properties" aria-expanded={portfolio} onClick={()=>{setPortfolio(!portfolio);setDetails(false)}}><Search size={17}/><span>Properties</span></button>
-        <button aria-label="Details" aria-expanded={details} onClick={()=>{setDetails(!details);setPortfolio(false)}}><Building2 size={17}/><span>Details</span></button>
+        {local && <button aria-label="Details" aria-expanded={details} onClick={()=>setDetails(!details)}><Building2 size={17}/><span>Details</span></button>}
       </div>
     </header>
+    <div className={`explorer-workspace ${local ? 'is-local' : ''}`}>
     <div className={`explorer-stage ${local ? 'local-mode' : ''} ${interior ? 'interior-active' : mode==='exterior' ? 'exterior-active' : ''}`}>
       <Suspense fallback={<div className="map-status" role="status">Preparing the exploration environment…</div>}>
-        {mapView && !issue && <div className="explorer-map-frame">
-          <EsriMap key={`${mapView}-${mapAttempt}`} {...{property,solar,controller,radius,facilities,facility}}
-            flat={mapView==='neighbourhood'} properties={data.properties} onSelect={chooseProperty} onFacility={chooseFacility}
+        {!issue && <div className="explorer-map-frame">
+          <EsriMap key={mapAttempt} {...{property,solar,controller,radius,facilities,facility,selected,basemap,showNearby}}
+            properties={data.properties} onSelect={chooseProperty} onFacility={id=>{chooseFacility(id);setNeighbourhood(true)}}
             onStatus={setMapStatus} onImageryStatus={setImageryStatus}/>
           {interior && <button className="site-map-return" aria-label="Exit walkthrough and return to site map" onClick={()=>go('map')}><ArrowLeft size={15}/> Site map</button>}
         </div>}
@@ -225,29 +220,43 @@ function Explorer({data,back}) {
             <button onClick={()=>{setMapStatus('loading');setImageryStatus('loading');retryMap(n=>n+1)}}>Retry map</button>
           </div>}
           {!issue && mode==='map' && mapStatus==='ready' && <div className="map-control overlay-panel" aria-label="Map camera controls">
-            <button aria-label="Focus selected property" onClick={()=>controller.current?.flyTo(property)}><Compass size={18}/></button>
+            <button aria-label="Focus selected property" onClick={()=>selected ? controller.current?.flyTo(property) : controller.current?.regional()}><Compass size={18}/></button>
             <button aria-label="Zoom map in" onClick={()=>controller.current?.zoom(.25)}><Plus size={18}/></button>
             <button aria-label="Zoom map out" onClick={()=>controller.current?.zoom(-.30)}><Minus size={18}/></button>
             <button aria-label="Stop camera flight" onClick={()=>controller.current?.stop()}><X size={18}/></button>
           </div>}
-          {!issue && <p className="map-note" role="status">{imageryStatus==='google' ? 'Google Photorealistic 3D Tiles · Model placement is approximate' : imageryStatus==='unavailable' ? 'Esri imagery could not load.' : imageryStatus==='loading' ? 'Loading Esri imagery…' : mode==='map' ? 'Esri World Imagery · Model placement is approximate' : 'Esri World Imagery · Straight-line distances'}</p>}
+          {!issue && <p className="map-note" role="status">{imageryStatus==='google' ? 'Google Photorealistic 3D Tiles · Model placement is approximate' : imageryStatus==='unavailable' ? 'Esri imagery could not load.' : imageryStatus==='loading' ? 'Loading Esri imagery…' : basemap==='street' ? 'Esri street map' : 'Esri World Imagery · Model placement is approximate'}</p>}
         </>}
         {local && <Suspense fallback={<div className="walk-loading" role="status">Opening {interior ? 'the walkthrough' : 'the exterior model'}…</div>}>
           <Experience3D key={`${mode}-${property.id}`} {...{property,solar,interior,level,onLevel}} onEnter={()=>go('interior')}/>
         </Suspense>}
       </Suspense>
-      {portfolio && <section className="portfolio-panel overlay-panel" aria-label="Property selection">
-        <div className="panel-heading"><h2>Charlotte properties</h2><button aria-label="Close property list" onClick={()=>setPortfolio(false)}><X size={17}/></button></div>
-        <label className="portfolio-search"><Search size={16}/><input type="search" placeholder="Search address or property" aria-label="Search properties" value={search} onChange={event=>setSearch(event.target.value)}/></label>
-        <ul>{matches.map(item=><li key={item.id}><button aria-pressed={selected===item.id} onClick={()=>chooseProperty(item.id)}><MapPin size={17}/><span><strong>{item.name}</strong><small>{item.area}</small></span>{selected===item.id && <Check size={16}/>}</button></li>)}
-          {matches.length===0 && <li className="facility-empty">No matching properties.</li>}</ul>
-      </section>}
-      {mode==='neighbourhood' && !portfolio && <Nearby {...{property,radius,setRadius,categories,setCategories,facilities,facility,facilitySearch,setFacilitySearch}} choose={chooseFacility} openGoogle={()=>setGoogleNearby(true)}/>}
+      <TimeControls {...{minute,setMinute}}/>
+      {!local && !issue && <div className="map-layer-switch" aria-label="Map layers">
+        {[['street','Map'],['satellite','Satellite'],...(googleKey?[['photorealistic','Photorealistic']]:[])].map(([key,label])=>
+          <button key={key} aria-pressed={basemap===key} onClick={()=>changeBasemap(key)}>{label}</button>)}
+      </div>}
       {googleNearby && <Suspense fallback={<div className="map-status" role="status">Loading Google Places…</div>}><GoogleNearby key={property.id} {...{property,radius}} close={()=>setGoogleNearby(false)}/></Suspense>}
-      {details && !portfolio && <div className="details-wrap"><button className="minimize-details" onClick={()=>setDetails(false)} aria-label="Hide property details"><ChevronDown size={17}/></button><Details {...{property,mode,go}}/></div>}
+      {local && details && <div className="details-wrap"><button className="minimize-details" onClick={()=>setDetails(false)} aria-label="Hide property details"><ChevronDown size={17}/></button><Details {...{property,mode,go}}/></div>}
       {local && <span className="model-disclosure">{mode==='interior' ? 'Conceptual interior · illustrative layout and furnishings' : 'Conceptual exterior · approximate geometry'}</span>}
     </div>
-    <footer className="explorer-footer"><TimeControls {...{property,minute,setMinute,date,setDate,solar}}/><span className="footer-brand">Powered by <strong>MetaDigi Labs</strong></span></footer>
+    {!local && <aside className="portfolio-sidebar" aria-label="Property portfolio">
+      <div className="portfolio-sidebar-heading">
+        {(neighbourhood || details) && <button onClick={()=>{setNeighbourhood(false);setDetails(false)}}><ArrowLeft size={16}/> Properties</button>}
+        <h2>{neighbourhood ? 'Neighbourhood' : details ? 'Property details' : 'John Christenbury'}</h2>
+        {!details && !neighbourhood && <span>{matches.length} {matches.length===1 ? 'property' : 'properties'}</span>}
+      </div>
+      {neighbourhood ? <Nearby {...{property,radius,setRadius,categories,setCategories,facilities,facility,facilitySearch,setFacilitySearch}} choose={chooseFacility} openGoogle={()=>setGoogleNearby(true)}/> :
+        details ? <Details {...{property,mode,go}}/> : <>
+          <label className="portfolio-search"><Search size={16}/><input type="search" placeholder="Search by property or address" aria-label="Search properties" value={search} onChange={event=>setSearch(event.target.value)}/></label>
+          <ul className="portfolio-cards">{matches.map(item=><li key={item.id}><button onClick={()=>chooseProperty(item.id)}>
+            {item.photo && <img src={item.photo} alt="" loading="lazy"/>}
+            <span><small>{item.type}</small><strong>{item.name}</strong><span>{item.address}</span><small>{item.floorCount} floors{item.size && ` · ${item.size}`}</small></span>
+          </button></li>)}</ul>
+          {!matches.length && <p className="facility-empty">No matching properties.</p>}
+        </>}
+    </aside>}
+    </div>
   </main>
 }
 

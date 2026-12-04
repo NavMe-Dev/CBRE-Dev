@@ -1,6 +1,6 @@
 import {useEffect,useRef} from 'react'
 import {
-  ArcGisMapServerImageryProvider, createGooglePhotorealistic3DTileset, Cartographic, Viewer, Cartesian2, Cartesian3, Rectangle, Matrix4,
+  ArcGisMapServerImageryProvider, createGooglePhotorealistic3DTileset, Cartographic, Viewer, Cartesian2, Cartesian3, Rectangle, Matrix4, HeightReference, DistanceDisplayCondition, PinBuilder,
   HeadingPitchRange, HeadingPitchRoll, BoundingSphere, Color, Math as CesiumMath, LabelStyle,
   VerticalOrigin, ScreenSpaceEventHandler, ScreenSpaceEventType, Model, Transforms, JulianDate
 } from 'cesium'
@@ -9,24 +9,27 @@ import {googleKey,reducedMotion} from './settings'
 
 const accent = Color.fromCssColorString('#d9efb6')
 const ink = Color.fromCssColorString('#081e18')
-const service = 'https://services.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer'
+const service = 'https://services.arcgisonline.com/ArcGIS/rest/services'
 const facilityColors = {Education:'#b2d8a2',Transit:'#a2d5ec',Healthcare:'#f1afb6',Shopping:'#efd99a'}
 
-export default function EsriMap({properties,property,solar,onSelect,onFacility,onStatus,onImageryStatus,controller,flat,facilities,radius,facility}) {
+export default function EsriMap({properties,property,solar,onSelect,onFacility,onStatus,onImageryStatus,controller,facilities,radius,facility,selected,basemap,showNearby}) {
+  const photorealistic = basemap==='photorealistic'
   const host = useRef(null)
   const state = useRef(null)
   const callbacks = useRef(null)
-  callbacks.current = {onSelect,onFacility,onStatus,onImageryStatus,property}
+  callbacks.current = {onSelect,onFacility,onStatus,onImageryStatus,property,selected,basemap}
 
   useEffect(() => {
     let viewer
     let alive = true
     let flight = 0
     const models = new Map()
-    let esriLayer
+    const imagery = new Map()
+    let imageryRequest=0
     let googleActive = false
     let imageryTimer
     const labels = new Map()
+    const pinImage = new PinBuilder().fromColor(Color.fromCssColorString('#087d92'),37).toDataURL()
     const canvas = host.current
 
     try {
@@ -34,15 +37,14 @@ export default function EsriMap({properties,property,solar,onSelect,onFacility,o
       viewer = new Viewer(canvas, {
         baseLayer:false, geocoder:false, timeline:false, animation:false, baseLayerPicker:false,
         navigationHelpButton:false, sceneModePicker:false, fullscreenButton:false, homeButton:false,
-        selectionIndicator:false, infoBox:false, scene3DOnly:!flat, requestRenderMode:true, maximumRenderTimeChange:Infinity
+        selectionIndicator:false, infoBox:false, scene3DOnly:true, requestRenderMode:true, maximumRenderTimeChange:Infinity
       })
       viewer.scene.backgroundColor = ink
       viewer.scene.globe.baseColor = Color.fromCssColorString('#324944')
       viewer.scene.fog.enabled = false
       viewer.resolutionScale = matchMedia('(pointer:coarse)').matches ? .8 : 1
       viewer.scene.screenSpaceCameraController.minimumZoomDistance = 45
-      if (flat) viewer.scene.morphTo2D(0)
-      else viewer.camera.setView({destination:Cartesian3.fromDegrees(-81,31,3800000)})
+
     } catch {
       if (viewer && !viewer.isDestroyed()) viewer.destroy()
       callbacks.current.onStatus('unavailable')
@@ -50,7 +52,7 @@ export default function EsriMap({properties,property,solar,onSelect,onFacility,o
     }
 
     function flyTo(item, wide = false, done) {
-      if (!alive || flat) return
+      if (!alive) return
       const count = ++flight
       viewer.camera.cancelFlight()
       viewer.camera.flyToBoundingSphere(new BoundingSphere(Cartesian3.fromDegrees(item.lng,item.lat,(googleActive ? 205 : 0)+9),43), {
@@ -63,7 +65,7 @@ export default function EsriMap({properties,property,solar,onSelect,onFacility,o
 
     function highlight(id) {
       for (const [key,model] of models) {
-        model.silhouetteSize = key === id ? 3 : key === callbacks.current.property.id ? 1.6 : 0
+        model.silhouetteSize = key === id ? 3 : key === callbacks.current.selected ? 1.6 : 0
       }
       for (const [key,label] of labels) label.label.fillColor = key === id ? accent : Color.WHITE
       canvas.style.cursor = id ? 'pointer' : ''
@@ -79,38 +81,66 @@ export default function EsriMap({properties,property,solar,onSelect,onFacility,o
     handler.setInputAction(({endPosition}) => highlight(identify(endPosition)),ScreenSpaceEventType.MOUSE_MOVE)
     handler.setInputAction(({position}) => {
       const id = identify(position)
-      if (flat) {
-        if (id?.startsWith('poi:')) callbacks.current.onFacility(id.slice(4))
-        return
-      }
+      if (id?.startsWith('poi:')) {callbacks.current.onFacility(id.slice(4));return}
       const picked = properties.find(item => item.id === id)
       if (!picked) return
-      if (picked.id === callbacks.current.property.id) flyTo(picked)
       callbacks.current.onSelect(picked.id)
     },ScreenSpaceEventType.LEFT_CLICK)
 
+    function regional() {
+      const points=properties.map(item=>[item.lng,item.lat])
+      const xs=points.map(point=>point[0]), ys=points.map(point=>point[1])
+      viewer.camera.cancelFlight()
+      viewer.camera.flyTo({
+        destination:Rectangle.fromDegrees(Math.min(...xs)-.33,Math.min(...ys)-.29,Math.max(...xs)+.33,Math.max(...ys)+.29),
+        duration:reducedMotion()?0:1.15
+      })
+      viewer.scene.requestRender()
+    }
+
+    function nearby(item,radius) {
+      const vertical=radius/110
+      const horizontal=vertical/Math.cos(CesiumMath.toRadians(item.lat))
+      viewer.camera.cancelFlight()
+      viewer.camera.flyTo({
+        destination:Rectangle.fromDegrees(item.lng-horizontal*1.15,item.lat-vertical*1.15,item.lng+horizontal*1.15,item.lat+vertical*1.15),
+        duration:reducedMotion()?0:1.05
+      })
+      viewer.scene.requestRender()
+    }
+
     const active = {
-      viewer, flyTo, highlight, models,
+      viewer, flyTo, highlight, models, regional, nearby, loadImagery,
       stop:() => { flight++; viewer.camera.cancelFlight() },
       zoom:step => {viewer.camera.zoomIn(viewer.camera.positionCartographic.height * step);viewer.scene.requestRender()}
     }
     state.current = active
     controller.current = active
+    regional()
 
-    async function loadImagery() {
+    async function loadImagery(kind) {
+      if (photorealistic && googleActive) return
+      const layerKind=kind==='street'?'street':'satellite'
+      const request=++imageryRequest
       try {
-        const provider = await ArcGisMapServerImageryProvider.fromUrl(service,{enablePickFeatures:false})
-        if (!alive) return
-        provider.errorEvent.addEventListener(error => {
-          if (alive && error.timesRetried === 0) callbacks.current.onImageryStatus('unavailable')
-        })
-        esriLayer = viewer.imageryLayers.addImageryProvider(provider)
-        active.imageryLayer = esriLayer
-        if(active.solar && !flat) esriLayer.brightness=.42+active.solar.daylight*.58
+        if (!imagery.has(layerKind)) {
+          const name=layerKind==='street'?'World_Street_Map':'World_Imagery'
+          const task=ArcGisMapServerImageryProvider.fromUrl(`${service}/${name}/MapServer`,{enablePickFeatures:false})
+          imagery.set(layerKind,task)
+          task.catch(()=>imagery.delete(layerKind))
+        }
+        const provider=await imagery.get(layerKind)
+        if(!alive || request!==imageryRequest)return
+        if(active.imageryLayer?.imageryProvider===provider)return
+        const next=viewer.imageryLayers.addImageryProvider(provider)
+        if(active.imageryLayer)viewer.imageryLayers.remove(active.imageryLayer)
+        active.imageryLayer=next
+        active.layerKind=layerKind
+        if(active.solar && layerKind==='satellite') next.brightness=.42+active.solar.daylight*.58
         callbacks.current.onImageryStatus('ready')
         viewer.scene.requestRender()
       } catch {
-        if (alive) callbacks.current.onImageryStatus('unavailable')
+        if(alive && request===imageryRequest) callbacks.current.onImageryStatus('unavailable')
       }
     }
 
@@ -135,7 +165,7 @@ export default function EsriMap({properties,property,solar,onSelect,onFacility,o
       const model = await Model.fromGltfAsync({
         url:item.overlay,id:item.id,modelMatrix:transform,
         incrementallyLoadTextures:true,silhouetteColor:accent,
-        silhouetteSize:item.id === callbacks.current.property.id ? 1.6 : 0
+        silhouetteSize:item.id === callbacks.current.selected ? 1.6 : 0
       })
       if (!alive) {model.destroy();return}
       model.errorEvent.addEventListener(() => {
@@ -149,12 +179,13 @@ export default function EsriMap({properties,property,solar,onSelect,onFacility,o
       viewer.scene.requestRender()
     }
 
-    if (!flat) {
+    {
       for (const item of properties) {
         const label = viewer.entities.add({
           id:item.id,position:Cartesian3.fromDegrees(item.lng,item.lat,23),
           label:{text:item.name,font:'600 15px system-ui',showBackground:true,backgroundColor:ink.withAlpha(.91),
-            style:LabelStyle.FILL,verticalOrigin:VerticalOrigin.BOTTOM,pixelOffset:new Cartesian2(0,-6)}
+            style:LabelStyle.FILL,verticalOrigin:VerticalOrigin.BOTTOM,pixelOffset:new Cartesian2(0,-11),disableDepthTestDistance:Infinity,distanceDisplayCondition:new DistanceDisplayCondition(0,23000)},
+          billboard:{image:pinImage,verticalOrigin:VerticalOrigin.BOTTOM,disableDepthTestDistance:Infinity,distanceDisplayCondition:new DistanceDisplayCondition(700,Infinity)}
         })
         labels.set(item.id,label)
 
@@ -162,7 +193,7 @@ export default function EsriMap({properties,property,solar,onSelect,onFacility,o
     }
 
     async function start() {
-      if(googleKey && !flat) {
+      if(googleKey && photorealistic) {
         try {
           const tiles=await createGooglePhotorealistic3DTileset({key:googleKey,onlyUsingWithGoogleGeocoder:true},{
             maximumScreenSpaceError:matchMedia('(pointer:coarse)').matches?27:18,
@@ -177,7 +208,7 @@ export default function EsriMap({properties,property,solar,onSelect,onFacility,o
             const finish=value=>{clearTimeout(imageryTimer);unsubscribe();resolve(value)}
             imageryTimer=setTimeout(()=>finish(false),9000)
             active.cancelTiles=()=>finish(false)
-            flyTo(callbacks.current.property,true,()=>flyTo(callbacks.current.property))
+            if(callbacks.current.selected) flyTo(callbacks.current.property)
           })
           if(!alive)return
           if(available) callbacks.current.onImageryStatus('google')
@@ -189,10 +220,10 @@ export default function EsriMap({properties,property,solar,onSelect,onFacility,o
         } catch {if(!alive)return}
       }
       if(!googleActive) {
-        loadImagery()
-        if(!flat) flyTo(callbacks.current.property,true,()=>flyTo(callbacks.current.property))
+        loadImagery(callbacks.current.basemap)
+        if(callbacks.current.selected) flyTo(callbacks.current.property)
       }
-      for (const item of flat ? [] : properties) {
+      for (const item of properties) {
         if (item.overlay) loadModel(item).catch(() => {
           if (alive) canvas.dataset.failedModels = [canvas.dataset.failedModels,item.id].filter(Boolean).join(',')
         })
@@ -210,57 +241,44 @@ export default function EsriMap({properties,property,solar,onSelect,onFacility,o
       handler.destroy()
       viewer.destroy()
     }
-  },[properties,controller,flat])
+  },[properties,controller,photorealistic])
 
-  const lastProperty = useRef(property)
   useEffect(() => {
-    const current = state.current
-    if (!current || flat || lastProperty.current === property) return
-    lastProperty.current = property
-    current.highlight(property.id)
-    current.flyTo(property)
-  },[property,flat])
+    if(!photorealistic) state.current?.loadImagery(basemap)
+  },[basemap,photorealistic])
+
+  useEffect(() => {state.current?.highlight(selected)},[selected])
 
   useEffect(() => {
     const current = state.current
-    if (!current || !flat) return
-    const {viewer} = current
-    const vertical = radius/110
-    const horizontal = vertical/Math.cos(CesiumMath.toRadians(property.lat))
-    viewer.camera.setView({destination:Rectangle.fromDegrees(property.lng-horizontal*1.2,property.lat-vertical*1.2,property.lng+horizontal*1.2,property.lat+vertical*1.2)})
-    viewer.scene.requestRender()
-  },[flat,property,radius])
-
-  useEffect(() => {
-    const current = state.current
-    if (!current || !flat) return
+    if (!current || !showNearby) return
     const {viewer} = current
     const position = Cartesian3.fromDegrees(property.lng,property.lat)
-    const boundary = viewer.entities.add({position,ellipse:{
+    const boundary = !photorealistic && viewer.entities.add({position,ellipse:{
       semiMajorAxis:radius*1000,semiMinorAxis:radius*1000,material:accent.withAlpha(.17),
       outline:true,outlineColor:accent,height:0
     }})
     const site = viewer.entities.add({position,point:{pixelSize:13,color:accent,outlineColor:ink,outlineWidth:2}})
     const entries = facilities.map(item => viewer.entities.add({
       id:`poi:${item.id}`,position:Cartesian3.fromDegrees(item.lng,item.lat),
-      point:{pixelSize:item.id===facility?.id?16:11,color:Color.fromCssColorString(facilityColors[item.category] ?? '#d9efb6'),outlineColor:ink,outlineWidth:2},
-      label:{text:item.name,font:'600 13px system-ui',showBackground:true,backgroundColor:ink,verticalOrigin:VerticalOrigin.BOTTOM,pixelOffset:new Cartesian2(0,-10)}
+      point:{pixelSize:item.id===facility?.id?16:11,color:Color.fromCssColorString(facilityColors[item.category] ?? '#d9efb6'),outlineColor:ink,outlineWidth:2,disableDepthTestDistance:Infinity,heightReference:photorealistic ? HeightReference.CLAMP_TO_3D_TILE : HeightReference.NONE},
+      label:{text:item.name,font:'600 13px system-ui',showBackground:true,backgroundColor:ink,verticalOrigin:VerticalOrigin.BOTTOM,pixelOffset:new Cartesian2(0,-10),disableDepthTestDistance:Infinity,heightReference:photorealistic ? HeightReference.CLAMP_TO_3D_TILE : HeightReference.NONE}
     }))
     viewer.scene.requestRender()
     return () => {
       if (viewer.isDestroyed()) return
-      for (const entity of [boundary,site,...entries]) viewer.entities.remove(entity)
+      for (const entity of [boundary,site,...entries]) if(entity) viewer.entities.remove(entity)
     }
-  },[flat,property,radius,facilities,facility])
+  },[showNearby,photorealistic,property,radius,facilities,facility])
 
   useEffect(() => {
     const current = state.current
     if (!current) return
     current.solar = solar
     current.viewer.clock.currentTime = JulianDate.fromDate(solar.instant)
-    if(current.imageryLayer && !flat) current.imageryLayer.brightness=.42+solar.daylight*.58
+    if(current.imageryLayer && current.layerKind==='satellite') current.imageryLayer.brightness=.42+solar.daylight*.58
     current.viewer.scene.requestRender()
-  },[solar,flat])
+  },[solar,photorealistic])
 
-  return <div className="photorealism" ref={host} aria-label={flat ? 'Esri neighbourhood map with facility markers' : 'Esri satellite map with interactive 3D property models'} />
+  return <div className="photorealism" ref={host} aria-label="Property globe with interactive 3D buildings and neighbourhood markers" />
 }

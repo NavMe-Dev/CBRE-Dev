@@ -169,3 +169,32 @@
 .concept-plan-drawing .plan-object{background:#75928688}
 .concept-plan-drawing span{width:max-content!important;height:auto!important;background:#17362b;color:#f0f7ec;padding:.15rem .28rem;font-size:.66rem;line-height:1}
 .concept-plan-drawing span[data-active=true]{background:#dcedad;color:#183126}
+
+.explorer-map-frame{position:absolute;inset:0}
+.interior-active .explorer-map-frame{
+  inset:auto auto 48px 17px;
+  z-index:3;
+  width:clamp(186px,20vw,280px);
+  height:clamp(112px,16vh,150px);
+  overflow:hidden;
+  border:1px solid #c1ddc488;
+  border-radius:7px;
+  box-shadow:0 7px 23px #06100bcc;
+  background:#122c25;
+}
+.interior-active .local-experience,.walk-loading{background:#122c25}
+.walk-loading{position:absolute;inset:0;display:grid;place-content:center;color:var(--explorer-white)}
+.site-map-return{
+  position:absolute;left:7px;top:7px;z-index:1;
+  display:inline-flex;align-items:center;gap:.35rem;
+  background:#09231df5;color:var(--explorer-white);
+  border:1px solid var(--explorer-border);border-radius:4px;
+  padding:.44rem .59rem;font-size:.82rem;font-weight:700;
+}
+.site-map-return:hover{background:#25463b}
+.walk-property{display:block;color:var(--explorer-soft);font-size:.78rem;margin-top:.18rem}
+@media(max-width:760px){
+  .interior-active .explorer-map-frame{inset:8px 8px auto auto;width:min(33vw,160px);height:106px}
+  .interior-active:has(.explorer-map-frame) .walk-panel{width:min(240px,calc(67vw - 26px))}
+  .site-map-return{left:4px;top:4px;padding:.37rem .42rem;font-size:.74rem}
+}

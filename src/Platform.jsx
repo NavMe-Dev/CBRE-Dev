@@ -119,6 +119,8 @@ function Nearby({property,radius,setRadius,categories,setCategories,facilities,f
   </section>
 }
 
+const mapViewFor = mode => mode==='exterior' ? null : mode==='neighbourhood' ? 'neighbourhood' : 'map'
+
 function Explorer({data,back}) {
   const [mode,setMode] = useState('map')
   const [selected,setSelected] = useState(data.properties[0].id)
@@ -155,13 +157,17 @@ function Explorer({data,back}) {
 
   const matches = data.properties.filter(item=>`${item.name} ${item.address} ${item.area}`.toLowerCase().includes(search.toLowerCase().trim()))
   function go(next) {
-    if (next!==mode && ['map','neighbourhood'].includes(next)) {setMapStatus('loading');setImageryStatus('loading')}
-    if (next==='interior') setDetails(false)
-    if (next==='neighbourhood') setDetails(false)
+    if (mapViewFor(next) && mapViewFor(next)!==mapViewFor(mode)) {
+      setMapStatus('loading')
+      setImageryStatus('loading')
+    }
+    if (next==='interior' || next==='neighbourhood') setDetails(false)
     setMode(next)
   }
   const issue = mapStatus==='unavailable'
-  const local = mode==='exterior' || mode==='interior'
+  const interior = mode==='interior'
+  const local = mode==='exterior' || interior
+  const mapView = mapViewFor(mode)
 
   return <main className="explorer">
     <header className="explorer-header">
@@ -176,12 +182,15 @@ function Explorer({data,back}) {
         <button aria-label="Details" aria-expanded={details} onClick={()=>{setDetails(!details);setPortfolio(false)}}><Building2 size={17}/><span>Details</span></button>
       </div>
     </header>
-    <div className={`explorer-stage ${local ? 'local-mode' : ''}`}>
+    <div className={`explorer-stage ${local ? 'local-mode' : ''} ${interior ? 'interior-active' : ''}`}>
       <Suspense fallback={<div className="map-status" role="status">Preparing the exploration environment…</div>}>
+        {mapView && !issue && <div className="explorer-map-frame">
+          <EsriMap key={`${mapView}-${mapAttempt}`} {...{property,solar,controller,radius,facilities,facility}}
+            flat={mapView==='neighbourhood'} properties={data.properties} onSelect={chooseProperty} onFacility={chooseFacility}
+            onStatus={setMapStatus} onImageryStatus={setImageryStatus}/>
+          {interior && <button className="site-map-return" aria-label="Exit walkthrough and return to site map" onClick={()=>go('map')}><ArrowLeft size={15}/> Site map</button>}
+        </div>}
         {!local && <>
-          {!issue && <EsriMap key={`${mode}-${mapAttempt}`} {...{property,solar,controller,radius,facilities,facility}}
-            flat={mode==='neighbourhood'} properties={data.properties} onSelect={chooseProperty} onFacility={chooseFacility}
-            onStatus={setMapStatus} onImageryStatus={setImageryStatus}/>}
           {mapStatus==='loading' && <div className="map-status" role="status">Loading the Esri property map…</div>}
           {issue && <div className="map-fallback overlay-panel" role="alert"><strong>The interactive map could not start</strong>
             <p>The local exterior model is still available.</p>
@@ -196,7 +205,9 @@ function Explorer({data,back}) {
           </div>}
           {!issue && <p className="map-note" role="status">{imageryStatus==='unavailable' ? 'Esri imagery could not load.' : imageryStatus==='loading' ? 'Loading Esri imagery…' : mode==='map' ? 'Esri World Imagery · Model placement is approximate' : 'Esri World Imagery · Straight-line distances'}</p>}
         </>}
-        {local && <Experience3D key={`${mode}-${property.id}`} {...{property,solar}} interior={mode==='interior'}/>}
+        {local && <Suspense fallback={<div className="walk-loading" role="status">Opening {interior ? 'the walkthrough' : 'the exterior model'}…</div>}>
+          <Experience3D key={`${mode}-${property.id}`} {...{property,solar,interior}}/>
+        </Suspense>}
       </Suspense>
       {portfolio && <section className="portfolio-panel overlay-panel" aria-label="Property selection">
         <div className="panel-heading"><h2>Charlotte properties</h2><button aria-label="Close property list" onClick={()=>setPortfolio(false)}><X size={17}/></button></div>

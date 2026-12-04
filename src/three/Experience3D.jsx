@@ -184,7 +184,7 @@ function FloorLayout({level,active}) {
 
 export default function Experience3D({property,solar,interior}) {
   const [level,setLevel] = useState(1)
-  const [mode,setMode] = useState('guided')
+  const [mode,setMode] = useState('walk')
   const [destination,setDestination] = useState(null)
   const [room,setRoom] = useState('')
   const [plan,setPlan] = useState(false)
@@ -194,6 +194,10 @@ export default function Experience3D({property,solar,interior}) {
   const move = useRef(new Set())
   const look = useRef({x:0,y:0})
   const drag = useRef(null)
+
+  useEffect(() => {
+    if (interior) stage.current?.focus({preventScroll:true})
+  },[interior])
 
   useEffect(() => {
     if (!interior || mode !== 'walk') return
@@ -259,7 +263,7 @@ export default function Experience3D({property,solar,interior}) {
       <button onClick={() => setCommand({kind:'rear'})}><Compass size={17}/> Rear elevation</button>
     </div> : <>
       <div className="walk-panel overlay-panel">
-        <div className="walk-heading"><strong>Interior walkthrough</strong><button aria-expanded={plan} onClick={() => setPlan(!plan)}>Layout</button></div>
+        <div className="walk-heading"><div><strong>Interior walkthrough</strong><span className="walk-property">{property.name}</span></div><button aria-expanded={plan} onClick={() => setPlan(!plan)}>Layout</button></div>
         <div className="walk-modes"><button aria-pressed={mode==='guided'} onClick={() => selectMode('guided')}>Guided</button><button aria-pressed={mode==='walk'} onClick={() => selectMode('walk')}>First person</button></div>
         <label className="floor-picker">Floor<select value={level} onChange={event => changeLevel(Number(event.target.value))}>
           {Array.from({length:property.floorCount},(_,index) => <option key={index} value={index+1}>Floor {index+1}</option>)}

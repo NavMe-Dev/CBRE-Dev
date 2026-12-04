@@ -83,7 +83,7 @@ export default function EsriMap({properties,property,solar,onSelect,onFacility,o
       highlight(null)
     }
 
-    function flyTo(item,context=false) {
+    function flyTo(item,context=false,onSettled) {
       if (!alive) return
       const count = ++flight
       viewer.camera.cancelFlight()
@@ -92,12 +92,13 @@ export default function EsriMap({properties,property,solar,onSelect,onFacility,o
       const target = Cartesian3.fromDegrees(item.lng,item.lat,height+8)
       const offset = new HeadingPitchRange(
         CesiumMath.toRadians(item.cameraHeading ?? 250),
-        CesiumMath.toRadians(context ? -28 : -15),
-        context ? (canvas.clientWidth<560 ? 335 : 275) : (canvas.clientWidth<560 ? 210 : 165)
+        CesiumMath.toRadians(context ? -28 : -22),
+        context ? (canvas.clientWidth<560 ? 335 : 275) : (canvas.clientWidth<560 ? 240 : 195)
       )
       viewer.camera.flyToBoundingSphere(new BoundingSphere(target,43), {
         offset,
         duration:reducedMotion() ? 0 : 1.5,
+        cancel:() => {if (alive && count===flight) onSettled?.()},
         complete:() => {
           if(!alive || count!==flight) return
           viewer.camera.lookAt(target,offset)

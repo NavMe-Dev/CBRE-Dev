@@ -10,12 +10,14 @@ export const roomBounds = {
   meeting:[5.16,-2.99,5.65,5.9],
 }
 
-export default function FloorPlan({level,selected,onSelect}) {
+export default function FloorPlan({level,selected,onSelect,layout}) {
   const [view,setView] = useState(home)
   const drag = useRef(null)
   const changeZoom = step => setView(current=>({...current,zoom:Math.min(3,Math.max(1,current.zoom+step))}))
-  const width = 20/view.zoom
-  const height = 16/view.zoom
+  const fullWidth = layout ? layout.width+6 : 20
+  const fullHeight = layout ? layout.depth+6 : 16
+  const width = fullWidth/view.zoom
+  const height = fullHeight/view.zoom
 
   return <section className="floor-plan" aria-label={`Interactive conceptual plan of floor ${level}`}>
     <div className="plan-toolbar overlay-panel">
@@ -36,25 +38,27 @@ export default function FloorPlan({level,selected,onSelect}) {
         const dx=(event.clientX-drag.current.x)*scale
         const dy=(event.clientY-drag.current.y)*scale
         drag.current={x:event.clientX,y:event.clientY}
-        setView(current=>({...current,x:Math.min(10,Math.max(-10,current.x-dx)),y:Math.min(8,Math.max(-8,current.y-dy))}))
+        setView(current=>({...current,x:Math.min(fullWidth/2,Math.max(-fullWidth/2,current.x-dx)),y:Math.min(fullHeight/2,Math.max(-fullHeight/2,current.y-dy))}))
       }}
       onLostPointerCapture={()=>{drag.current=null}}
     >
-      <rect x="-8" y="-6" width="16" height="12" className="plan-background"/>
-      {rooms.map(room=>{
-        const [x,y,w,d]=roomBounds[room.id]
+      {layout ? <polygon points={layout.perimeter.map(point=>point.join(",")).join(" ")} className="plan-background plan-outline"/> : <rect x="-8" y="-6" width="16" height="12" className="plan-background"/>}
+      {(layout?.rooms ?? rooms).map(room=>{
+        const [x,y,w,d]=room.bounds ?? roomBounds[room.id]
         return <g key={room.id} role="button" tabIndex={0} aria-label={room.label} aria-pressed={selected===room.id}
           onClick={()=>onSelect(room.id)} onKeyDown={event=>{if(['Enter',' '].includes(event.key)){event.preventDefault();onSelect(room.id)}}}>
           <rect x={x-w/2} y={y-d/2} width={w} height={d} rx=".14"/>
-          <text x={room.x} y={room.z+.14} textAnchor="middle">{room.label}</text>
+          <text x={room.x} y={room.z+.14} textAnchor="middle" style={layout ? {fontSize:".84px",paintOrder:"stroke",stroke:"#fff",strokeWidth:".18px"} : undefined}>{room.label}</text>
         </g>
       })}
       <g pointerEvents="none">
-        {objects.map(([x,y,w,d])=><rect key={`${x}:${y}`} x={x-w/2} y={y-d/2} width={w} height={d} className="plan-furniture"/>)}
-        {fixedWalls.slice(4).map(([x,y,w,d])=><rect key={`${x}:${y}`} x={x-w/2} y={y-d/2} width={w} height={d} className="plan-partition"/>)}
+        {(layout?.furnitureBounds ?? objects).map(([x,y,w,d])=><rect key={`${x}:${y}`} x={x-w/2} y={y-d/2} width={w} height={d} className="plan-furniture"/>)}
+        {(layout?.walls ?? fixedWalls.slice(4)).map(([x,y,w,d])=><rect key={`${x}:${y}`} x={x-w/2} y={y-d/2} width={w} height={d} className="plan-partition"/>)}
+        {!layout && <>
         <path d="M -8 6 V -6 H 8 V 6 M -8 6 H -1 M 1 6 H 8" className="plan-outline"/>
         <path d="M -7.64 5.94 H -1.13 M 1.13 5.94 H 7.64" className="plan-glazing"/>
         <path d="M -2.25 -3.83 h -1.65 a 1.65 1.65 0 0 0 1.65 1.65 M 2.25 -3.83 h 1.65 a 1.65 1.65 0 0 1 -1.65 1.65" className="plan-door"/>
+        </>}
       </g>
     </svg>
   </section>

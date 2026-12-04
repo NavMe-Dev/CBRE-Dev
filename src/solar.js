@@ -1,4 +1,4 @@
-import {getMoonPosition,getPosition} from 'suncalc'
+import {getMoonPosition,getPosition,getTimes} from 'suncalc'
 import {radians} from './geospatial/math.js'
 
 const formatters = new Map()
@@ -37,6 +37,18 @@ export function solarTime(date, minute, property) {
     daylight:Math.max(0, Math.min(1, (altitude + .115) / .53)),
     strength:Math.max(0, Math.sin(altitude)),
   }
+}
+
+export function dayEvents(date,property) {
+  const noon=solarTime(date,720,property).instant
+  const offset=(Date.parse(`${date}T12:00:00Z`)-noon.getTime())/60000
+  const {sunrise,sunset}=getTimes(noon,property.lat,property.lng,0,offset)
+  function minute(instant) {
+    if (!instant || !Number.isFinite(instant.getTime())) return null
+    const local=localDate(property.timezone,instant)
+    return Number(local.hour)*60+Number(local.minute)
+  }
+  return {sunrise:minute(sunrise),sunset:minute(sunset)}
 }
 
 export function timeLabel(minute) {

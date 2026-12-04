@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import {solarTime,timeLabel} from '../src/solar.js'
+import {dayEvents,solarTime,timeLabel} from '../src/solar.js'
 import {distanceKm} from '../src/geospatial/math.js'
 
 const charlotte = {lat:35.33692818,lng:-80.76713113,timezone:'America/New_York',heading:0}
@@ -29,4 +29,13 @@ test('address-based radius filtering uses geodesic straight-line distances', () 
   assert.equal(distanceKm(charlotte,charlotte),0)
   const jwClay = {lat:35.3103761,lng:-80.74512921}
   assert(distanceKm(charlotte,jwClay)>3.4 && distanceKm(charlotte,jwClay)<3.8)
+})
+
+test('sunrise and sunset shortcuts use the property time zone and selected date', () => {
+  const winter = dayEvents('2026-12-04',charlotte)
+  const summer = dayEvents('2026-06-04',charlotte)
+  assert(winter.sunrise > 420 && winter.sunrise < 450)
+  assert(winter.sunset > 1010 && winter.sunset < 1050)
+  assert(summer.sunrise < winter.sunrise)
+  assert(summer.sunset > winter.sunset)
 })

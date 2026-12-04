@@ -12,18 +12,20 @@ const ink = Color.fromCssColorString('#081e18')
 const service = 'https://services.arcgisonline.com/ArcGIS/rest/services'
 const facilityColors = {Education:'#b2d8a2',Transit:'#a2d5ec',Healthcare:'#f1afb6',Shopping:'#efd99a'}
 
-export default function EsriMap({properties,property,solar,onSelect,onFacility,onStatus,onImageryStatus,controller,facilities,radius,facility,selected,basemap,showNearby}) {
+export default function EsriMap({properties,property,solar,onSelect,onFacility,onStatus,onImageryStatus,onOrbitChange,controller,facilities,radius,facility,selected,basemap,showNearby}) {
   const photorealistic = basemap==='photorealistic'
   const host = useRef(null)
   const state = useRef(null)
   const callbacks = useRef(null)
-  callbacks.current = {onSelect,onFacility,onStatus,onImageryStatus,property,selected,basemap}
+  callbacks.current = {onSelect,onFacility,onStatus,onImageryStatus,onOrbitChange,property,selected,basemap}
 
   useEffect(() => {
     let viewer
     let alive = true
     let flight = 0
     const models = new Map()
+    const heights = new Map()
+    let orbitTarget = null
     const imagery = new Map()
     let imageryRequest=0
     let googleActive = false
@@ -51,15 +53,45 @@ export default function EsriMap({properties,property,solar,onSelect,onFacility,o
       return
     }
 
-    function flyTo(item, wide = false, done) {
+    function unlockOrbit() {
+      if (!orbitTarget) return
+      orbitTarget = null
+      viewer.camera.lookAtTransform(Matrix4.IDENTITY)
+      delete canvas.dataset.orbiting
+      callbacks.current.onOrbitChange(false)
+      highlight(null)
+    }
+
+    function flyTo(item) {
       if (!alive) return
       const count = ++flight
       viewer.camera.cancelFlight()
-      viewer.camera.flyToBoundingSphere(new BoundingSphere(Cartesian3.fromDegrees(item.lng,item.lat,(googleActive ? 205 : 0)+9),43), {
-        offset:new HeadingPitchRange(CesiumMath.toRadians(item.cameraHeading ?? 247),CesiumMath.toRadians(wide ? -58 : -34),wide ? 17000 : 250),
-        duration:reducedMotion() ? 0 : wide ? 1.7 : 1.65,
-        complete:() => {if (alive && count === flight) done?.()}
+      unlockOrbit()
+      const height = heights.get(item.id) ?? (googleActive ? 205 : 0)
+      const target = Cartesian3.fromDegrees(item.lng,item.lat,height+8)
+      const offset = new HeadingPitchRange(
+        CesiumMath.toRadians(item.cameraHeading ?? 250),
+        CesiumMath.toRadians(-15),
+        canvas.clientWidth<560 ? 210 : 165
+      )
+      viewer.camera.flyToBoundingSphere(new BoundingSphere(target,43), {
+        offset,
+        duration:reducedMotion() ? 0 : 1.5,
+        complete:() => {
+          if(!alive || count!==flight) return
+          viewer.camera.lookAt(target,offset)
+          orbitTarget = target
+          canvas.dataset.orbiting = 'true'
+          callbacks.current.onOrbitChange(true)
+          highlight(item.id)
+        }
       })
+      viewer.scene.requestRender()
+    }
+
+    function rotateBuilding(degrees) {
+      if (!orbitTarget) return
+      viewer.camera.rotate(Cartesian3.UNIT_Z,CesiumMath.toRadians(degrees))
       viewer.scene.requestRender()
     }
 
@@ -67,7 +99,12 @@ export default function EsriMap({properties,property,solar,onSelect,onFacility,o
       for (const [key,model] of models) {
         model.silhouetteSize = key === id ? 3 : key === callbacks.current.selected ? 1.6 : 0
       }
-      for (const [key,label] of labels) label.label.fillColor = key === id ? accent : Color.WHITE
+      for (const [key,label] of labels) {
+        const visible = !orbitTarget || key===callbacks.current.selected || key===id
+        label.label.show = visible
+        label.billboard.show = visible
+        label.label.fillColor = key===id ? accent : Color.WHITE
+      }
       canvas.style.cursor = id ? 'pointer' : ''
       viewer.scene.requestRender()
     }
@@ -88,6 +125,8 @@ export default function EsriMap({properties,property,solar,onSelect,onFacility,o
     },ScreenSpaceEventType.LEFT_CLICK)
 
     function regional() {
+      ++flight
+      unlockOrbit()
       const points=properties.map(item=>[item.lng,item.lat])
       const xs=points.map(point=>point[0]), ys=points.map(point=>point[1])
       viewer.camera.cancelFlight()
@@ -99,6 +138,8 @@ export default function EsriMap({properties,property,solar,onSelect,onFacility,o
     }
 
     function nearby(item,radius) {
+      ++flight
+      unlockOrbit()
       const vertical=radius/110
       const horizontal=vertical/Math.cos(CesiumMath.toRadians(item.lat))
       viewer.camera.cancelFlight()
@@ -110,9 +151,14 @@ export default function EsriMap({properties,property,solar,onSelect,onFacility,o
     }
 
     const active = {
-      viewer, flyTo, highlight, models, regional, nearby, loadImagery,
-      stop:() => { flight++; viewer.camera.cancelFlight() },
-      zoom:step => {viewer.camera.zoomIn(viewer.camera.positionCartographic.height * step);viewer.scene.requestRender()}
+      viewer, flyTo, highlight, models, regional, nearby, loadImagery, rotateBuilding, unlockOrbit,
+      stop:() => {flight++;viewer.camera.cancelFlight()},
+      zoom:step => {
+        const range=orbitTarget ? Cartesian3.magnitude(viewer.camera.position) : viewer.camera.positionCartographic.height
+        const amount=orbitTarget ? range-Math.max(55,Math.min(750,range*(1-step))) : range*step
+        viewer.camera.zoomIn(amount)
+        viewer.scene.requestRender()
+      }
     }
     state.current = active
     controller.current = active
@@ -135,8 +181,6 @@ export default function EsriMap({properties,property,solar,onSelect,onFacility,o
         const next=viewer.imageryLayers.addImageryProvider(provider)
         if(active.imageryLayer)viewer.imageryLayers.remove(active.imageryLayer)
         active.imageryLayer=next
-        active.layerKind=layerKind
-        if(active.solar && layerKind==='satellite') next.brightness=.42+active.solar.daylight*.58
         callbacks.current.onImageryStatus('ready')
         viewer.scene.requestRender()
       } catch {
@@ -157,6 +201,7 @@ export default function EsriMap({properties,property,solar,onSelect,onFacility,o
         const label=labels.get(item.id)
         if(label) label.position=Cartesian3.fromDegrees(item.lng,item.lat,ground+23)
       }
+      heights.set(item.id,ground)
       const center = Cartesian3.fromDegrees(item.lng,item.lat,ground)
       const heading = new HeadingPitchRoll(CesiumMath.toRadians(item.heading ?? 0),0,0)
       const transform = Transforms.headingPitchRollToFixedFrame(center,heading)
@@ -274,9 +319,7 @@ export default function EsriMap({properties,property,solar,onSelect,onFacility,o
   useEffect(() => {
     const current = state.current
     if (!current) return
-    current.solar = solar
     current.viewer.clock.currentTime = JulianDate.fromDate(solar.instant)
-    if(current.imageryLayer && current.layerKind==='satellite') current.imageryLayer.brightness=.42+solar.daylight*.58
     current.viewer.scene.requestRender()
   },[solar,photorealistic])
 

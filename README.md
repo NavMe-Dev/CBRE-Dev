@@ -13,9 +13,9 @@ The default local URL is http://127.0.0.1:5173/. Vite serves the original Three 
 
 ## Esri map and models
 
-The portfolio opens with an Esri street map and the available listings. Select a card or pin to focus the editable 3D GLB on the globe and open its property details. Switch between **Map** and **Satellite** using the map toolbar. The default Esri services use Cesium’s ArcGIS MapServer imagery provider and require no browser key. Building locations use county address points, approximate headings, and a flat WGS84 ellipsoid ground surface.
+The portfolio opens with an Esri street map and the available listings. Select a card or pin to fly to the front of the editable 3D building and open its property details. Drag on the globe or use the orbit arrows to view other sides. Switch between **Map** and **Satellite** using the map toolbar. The default Esri services use Cesium’s ArcGIS MapServer imagery provider and require no browser key. Building locations use county address points, approximate headings, and a flat WGS84 ellipsoid ground surface.
 
-**Neighbourhood** shows filtering and facility details beside the same globe. A single 24-hour lighting slider stays at the top. The satellite imagery retains its captured lighting while the time updates the scene clock and the exterior and interior lighting.
+**Neighbourhood** shows filtering and facility details beside the same globe. A thin 24-hour slider stays at the top with sunrise and sunset shortcuts. The basemap retains its source colours while the time updates the scene clock and model lighting.
 
 ## Source and verification
 

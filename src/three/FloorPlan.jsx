@@ -1,0 +1,61 @@
+import {useRef,useState} from 'react'
+import {Minus,Plus,RotateCcw} from 'lucide-react'
+import {fixedWalls,objects,rooms} from './layout'
+
+const home = {x:0,y:0,zoom:1}
+export const roomBounds = {
+  arrival:[0,4.15,14.8,3.1],
+  reception:[0,1.35,14.8,2.65],
+  workplace:[-5.16,-2.99,5.65,5.9],
+  meeting:[5.16,-2.99,5.65,5.9],
+}
+
+export default function FloorPlan({level,selected,onSelect}) {
+  const [view,setView] = useState(home)
+  const drag = useRef(null)
+  const changeZoom = step => setView(current=>({...current,zoom:Math.min(3,Math.max(1,current.zoom+step))}))
+  const width = 20/view.zoom
+  const height = 16/view.zoom
+
+  return <section className="floor-plan" aria-label={`Interactive conceptual plan of floor ${level}`}>
+    <div className="plan-toolbar overlay-panel">
+      <button aria-label="Zoom in on floor plan" onClick={()=>changeZoom(.3)} disabled={view.zoom>=3}><Plus size={17}/></button>
+      <button aria-label="Zoom out of floor plan" onClick={()=>changeZoom(-.3)} disabled={view.zoom<=1}><Minus size={17}/></button>
+      <button aria-label="Reset floor plan view" onClick={()=>setView(home)}><RotateCcw size={17}/></button>
+    </div>
+    <svg viewBox={`${view.x-width/2} ${view.y-height/2} ${width} ${height}`} aria-label="Plan of the conceptual office"
+      onPointerDown={event=>{
+        if(event.button!==0 || event.target.closest('[role=button]')) return
+        drag.current={x:event.clientX,y:event.clientY}
+        event.currentTarget.setPointerCapture(event.pointerId)
+      }}
+      onPointerMove={event=>{
+        if(!drag.current) return
+        const bounds=event.currentTarget.getBoundingClientRect()
+        const scale=Math.max(width/bounds.width,height/bounds.height)
+        const dx=(event.clientX-drag.current.x)*scale
+        const dy=(event.clientY-drag.current.y)*scale
+        drag.current={x:event.clientX,y:event.clientY}
+        setView(current=>({...current,x:Math.min(10,Math.max(-10,current.x-dx)),y:Math.min(8,Math.max(-8,current.y-dy))}))
+      }}
+      onLostPointerCapture={()=>{drag.current=null}}
+    >
+      <rect x="-8" y="-6" width="16" height="12" className="plan-background"/>
+      {rooms.map(room=>{
+        const [x,y,w,d]=roomBounds[room.id]
+        return <g key={room.id} role="button" tabIndex={0} aria-label={room.label} aria-pressed={selected===room.id}
+          onClick={()=>onSelect(room.id)} onKeyDown={event=>{if(['Enter',' '].includes(event.key)){event.preventDefault();onSelect(room.id)}}}>
+          <rect x={x-w/2} y={y-d/2} width={w} height={d} rx=".14"/>
+          <text x={room.x} y={room.z+.14} textAnchor="middle">{room.label}</text>
+        </g>
+      })}
+      <g pointerEvents="none">
+        {objects.map(([x,y,w,d])=><rect key={`${x}:${y}`} x={x-w/2} y={y-d/2} width={w} height={d} className="plan-furniture"/>)}
+        {fixedWalls.slice(4).map(([x,y,w,d])=><rect key={`${x}:${y}`} x={x-w/2} y={y-d/2} width={w} height={d} className="plan-partition"/>)}
+        <path d="M -8 6 V -6 H 8 V 6 M -8 6 H -1 M 1 6 H 8" className="plan-outline"/>
+        <path d="M -7.64 5.94 H -1.13 M 1.13 5.94 H 7.64" className="plan-glazing"/>
+        <path d="M -2.25 -3.83 h -1.65 a 1.65 1.65 0 0 0 1.65 1.65 M 2.25 -3.83 h 1.65 a 1.65 1.65 0 0 1 -1.65 1.65" className="plan-door"/>
+      </g>
+    </svg>
+  </section>
+}

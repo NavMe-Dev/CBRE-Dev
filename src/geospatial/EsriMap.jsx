@@ -1,11 +1,11 @@
 import {useEffect,useRef} from 'react'
 import {
-  ArcGisMapServerImageryProvider, Viewer, Cartesian2, Cartesian3, Rectangle, Matrix4,
+  ArcGisMapServerImageryProvider, createGooglePhotorealistic3DTileset, Cartographic, Viewer, Cartesian2, Cartesian3, Rectangle, Matrix4,
   HeadingPitchRange, HeadingPitchRoll, BoundingSphere, Color, Math as CesiumMath, LabelStyle,
   VerticalOrigin, ScreenSpaceEventHandler, ScreenSpaceEventType, Model, Transforms, JulianDate
 } from 'cesium'
 import 'cesium/Build/Cesium/Widgets/widgets.css'
-import {reducedMotion} from './settings'
+import {googleKey,reducedMotion} from './settings'
 
 const accent = Color.fromCssColorString('#d9efb6')
 const ink = Color.fromCssColorString('#081e18')
@@ -23,6 +23,9 @@ export default function EsriMap({properties,property,solar,onSelect,onFacility,o
     let alive = true
     let flight = 0
     const models = new Map()
+    let esriLayer
+    let googleActive = false
+    let imageryTimer
     const labels = new Map()
     const canvas = host.current
 
@@ -50,7 +53,7 @@ export default function EsriMap({properties,property,solar,onSelect,onFacility,o
       if (!alive || flat) return
       const count = ++flight
       viewer.camera.cancelFlight()
-      viewer.camera.flyToBoundingSphere(new BoundingSphere(Cartesian3.fromDegrees(item.lng,item.lat,9),43), {
+      viewer.camera.flyToBoundingSphere(new BoundingSphere(Cartesian3.fromDegrees(item.lng,item.lat,(googleActive ? 205 : 0)+9),43), {
         offset:new HeadingPitchRange(CesiumMath.toRadians(item.cameraHeading ?? 247),CesiumMath.toRadians(wide ? -58 : -34),wide ? 17000 : 250),
         duration:reducedMotion() ? 0 : wide ? 1.7 : 1.65,
         complete:() => {if (alive && count === flight) done?.()}
@@ -101,7 +104,9 @@ export default function EsriMap({properties,property,solar,onSelect,onFacility,o
         provider.errorEvent.addEventListener(error => {
           if (alive && error.timesRetried === 0) callbacks.current.onImageryStatus('unavailable')
         })
-        viewer.imageryLayers.addImageryProvider(provider)
+        esriLayer = viewer.imageryLayers.addImageryProvider(provider)
+        active.imageryLayer = esriLayer
+        if(active.solar && !flat) esriLayer.brightness=.42+active.solar.daylight*.58
         callbacks.current.onImageryStatus('ready')
         viewer.scene.requestRender()
       } catch {
@@ -110,7 +115,19 @@ export default function EsriMap({properties,property,solar,onSelect,onFacility,o
     }
 
     async function loadModel(item) {
-      const center = Cartesian3.fromDegrees(item.lng,item.lat,.15)
+      let ground = .15
+      if(googleActive) {
+        const probe=Cartographic.fromDegrees(item.lng+.00032,item.lat-.00024)
+        try {
+          const [sample]=await viewer.scene.sampleHeightMostDetailed([probe])
+          if(Number.isFinite(sample?.height)) ground=sample.height
+          else ground=205
+        } catch {ground=205}
+        if(!alive)return
+        const label=labels.get(item.id)
+        if(label) label.position=Cartesian3.fromDegrees(item.lng,item.lat,ground+23)
+      }
+      const center = Cartesian3.fromDegrees(item.lng,item.lat,ground)
       const heading = new HeadingPitchRoll(CesiumMath.toRadians(item.heading ?? 0),0,0)
       const transform = Transforms.headingPitchRollToFixedFrame(center,heading)
       const [depth,length] = item.overlayScale ?? [1,1]
@@ -140,18 +157,54 @@ export default function EsriMap({properties,property,solar,onSelect,onFacility,o
             style:LabelStyle.FILL,verticalOrigin:VerticalOrigin.BOTTOM,pixelOffset:new Cartesian2(0,-6)}
         })
         labels.set(item.id,label)
+
+      }
+    }
+
+    async function start() {
+      if(googleKey && !flat) {
+        try {
+          const tiles=await createGooglePhotorealistic3DTileset({key:googleKey,onlyUsingWithGoogleGeocoder:true},{
+            maximumScreenSpaceError:matchMedia('(pointer:coarse)').matches?27:18,
+            cacheBytes:256*1024*1024,maximumCacheOverflowBytes:96*1024*1024
+          })
+          if(!alive){tiles.destroy();return}
+          viewer.scene.globe.show=false
+          viewer.scene.primitives.add(tiles)
+          googleActive=true
+          const available=await new Promise(resolve=>{
+            const unsubscribe=tiles.tileVisible.addEventListener(()=>finish(true))
+            const finish=value=>{clearTimeout(imageryTimer);unsubscribe();resolve(value)}
+            imageryTimer=setTimeout(()=>finish(false),9000)
+            active.cancelTiles=()=>finish(false)
+            flyTo(callbacks.current.property,true,()=>flyTo(callbacks.current.property))
+          })
+          if(!alive)return
+          if(available) callbacks.current.onImageryStatus('google')
+          else {
+            viewer.scene.primitives.remove(tiles)
+            viewer.scene.globe.show=true
+            googleActive=false
+          }
+        } catch {if(!alive)return}
+      }
+      if(!googleActive) {
+        loadImagery()
+        if(!flat) flyTo(callbacks.current.property,true,()=>flyTo(callbacks.current.property))
+      }
+      for (const item of flat ? [] : properties) {
         if (item.overlay) loadModel(item).catch(() => {
           if (alive) canvas.dataset.failedModels = [canvas.dataset.failedModels,item.id].filter(Boolean).join(',')
         })
       }
-      flyTo(callbacks.current.property,true,() => flyTo(callbacks.current.property))
     }
 
     viewer.scene.renderError.addEventListener(() => {if (alive) callbacks.current.onStatus('unavailable')})
     callbacks.current.onStatus('ready')
-    loadImagery()
+    start()
     return () => {
       alive = false
+      active.cancelTiles?.()
       if (controller.current === active) controller.current = null
       if (state.current === active) state.current = null
       handler.destroy()
@@ -203,7 +256,9 @@ export default function EsriMap({properties,property,solar,onSelect,onFacility,o
   useEffect(() => {
     const current = state.current
     if (!current) return
+    current.solar = solar
     current.viewer.clock.currentTime = JulianDate.fromDate(solar.instant)
+    if(current.imageryLayer && !flat) current.imageryLayer.brightness=.42+solar.daylight*.58
     current.viewer.scene.requestRender()
   },[solar,flat])
 

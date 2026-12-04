@@ -1,4 +1,4 @@
-import {getPosition} from 'suncalc'
+import {getMoonPosition,getPosition} from 'suncalc'
 import {radians} from './geospatial/math.js'
 
 const formatters = new Map()
@@ -26,8 +26,13 @@ export function solarTime(date, minute, property) {
   const altitude = radians(position.altitude)
   const bearing = radians(position.azimuth - (property.heading ?? 0))
   const horizontal = Math.cos(altitude)
+  const moon = getMoonPosition(instant,property.lat,property.lng)
+  const moonBearing = radians(moon.azimuth-(property.heading ?? 0))
+  const moonAltitude = radians(moon.altitude)
   return {
     instant, altitude,
+    moonDirection:[Math.sin(moonBearing)*Math.cos(moonAltitude),Math.sin(moonAltitude),-Math.cos(moonBearing)*Math.cos(moonAltitude)],
+    moonStrength:Math.max(0,Math.sin(moonAltitude)),
     direction:[Math.sin(bearing)*horizontal,Math.sin(altitude),-Math.cos(bearing)*horizontal],
     daylight:Math.max(0, Math.min(1, (altitude + .115) / .53)),
     strength:Math.max(0, Math.sin(altitude)),

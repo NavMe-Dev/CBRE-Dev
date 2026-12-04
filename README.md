@@ -32,3 +32,13 @@ npm run build
 - [Geospatial and property sources](research/property-sources.md)
 - [Architectural references](research/architectural-references.md)
 - [Modelling status](research/modelling-status.md)
+
+## Optional Google and Supabase configuration
+
+Copy `.env.example` to `.env.local` and restart Vite or rebuild for hosting. The bundled inventory and Esri imagery work with the variables unset.
+
+- `VITE_GOOGLE_MAPS_API_KEY` is a referrer-restricted browser key. Enable billing and **Map Tiles API** for the photorealistic globe. Enable **Maps JavaScript API** and **Places API (New)** for nearby places. The imagery retains its captured sunlight. Custom architecture and local scenes respond to the simulation.
+- `VITE_GOOGLE_MAPS_MAP_ID` enables the separate Google map under **Neighbourhood → Google Places**, where Google Places data and provider attribution are displayed.
+- `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` select the optional Supabase Data API catalog. Use a publishable or legacy anon key. The integration reads `public.property_catalog` with an `id` value of `portfolio` and a `payload` JSONB column containing the same shape as `public/data/properties.json`. Enable row-level security and grant browser roles read-only access to the intended catalog row. Unavailable or invalid remote data falls back to the bundled catalog.
+
+The landing portrait is a transparent edit of the design reference supplied with the brief. It is separate from CBRE’s official profile image. Floor plans and geometry remain conceptual where building drawings were unavailable. Documented historical suite-plan links remain in the property panel.

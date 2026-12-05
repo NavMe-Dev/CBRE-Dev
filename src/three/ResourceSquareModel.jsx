@@ -2,6 +2,7 @@ import {useLayoutEffect,useMemo,useRef} from 'react'
 import {Matrix4,Quaternion,Vector3} from 'three'
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js'
 import {furniture,perimeter,wallHeight,walls} from './resourceSquare'
+import {applyOfficeFinish,officeFinish} from './officeFinishes'
 
 const materials = {
   plaster:['#edece8',.81], ceiling:['#efefed',.92,0,1,.16], carpet:['#858d87',.94],
@@ -15,9 +16,15 @@ const axis = new Vector3(0,1,0)
 
 function Batch({boxes,material,rounded=false}) {
   const mesh=useRef(null)
+  const surface=useRef(null)
   const [color,roughness,metalness=0,opacity=1,emissiveIntensity=0]=materials[material]
   const shape=useMemo(()=>rounded ? new RoundedBoxGeometry(1,1,1,2,.08) : null,[rounded])
   useLayoutEffect(()=>{
+    const finish=officeFinish(material)
+    if (finish) {
+      applyOfficeFinish(surface.current,finish)
+      surface.current.needsUpdate=true
+    }
     const matrix=new Matrix4(), position=new Vector3(), scale=new Vector3()
     boxes.forEach(([x,y,z,w,h,d,angle=0],index)=>{
       matrix.compose(position.set(x,y,z),rotation.setFromAxisAngle(axis,angle),scale.set(w,h,d))
@@ -25,10 +32,10 @@ function Batch({boxes,material,rounded=false}) {
     })
     mesh.current.instanceMatrix.needsUpdate=true
     mesh.current.computeBoundingSphere()
-  },[boxes])
+  },[boxes,material])
   return <instancedMesh ref={mesh} args={[shape ?? undefined,undefined,boxes.length]} castShadow={material!=='glass' && material!=='ceiling' && material!=='light'} receiveShadow>
     {!shape && <boxGeometry/>}
-    <meshStandardMaterial {...{color,roughness,metalness,opacity,emissive:color,emissiveIntensity}} transparent={opacity<1} depthWrite={opacity===1}/>
+    <meshStandardMaterial ref={surface} {...{color,roughness,metalness,opacity,emissive:color,emissiveIntensity}} transparent={opacity<1} depthWrite={opacity===1}/>
   </instancedMesh>
 }
 

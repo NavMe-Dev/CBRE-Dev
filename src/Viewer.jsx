@@ -1,17 +1,22 @@
-import { Component, Suspense, useCallback, useEffect, useRef, useState } from 'react'
+import { Component, lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Canvas, useThree } from '@react-three/fiber'
 import { Environment, Lightformer, OrbitControls, useGLTF } from '@react-three/drei'
-import { Box3, Mesh, Vector3 } from 'three'
-import { Building2, Compass, Maximize, Minimize, Minus, Plus, RotateCcw } from 'lucide-react'
+import { Box3, Color, Mesh, Vector3 } from 'three'
+import { Building2, Compass, Layers3, Maximize, Minimize, Minus, Plus, RotateCcw } from 'lucide-react'
 import { amenities, brochure, sublease } from './data'
+import {SatelliteGrade,TimeControls,useSolarTimeline} from './TimeControls'
+import {atmosphereFor} from './three/atmosphere'
 
-const modelPath = '/models/three-resource-square.glb'
+const InteriorTour = lazy(()=>import('./three/Experience3D.jsx'))
+const SiteMap = lazy(()=>import('./geospatial/EsriMap.jsx'))
 const spots = [
   { ...amenities[0], position: [5.7, 2.3, 14.9], camera: [43, 25, 77] },
   { ...amenities[1], position: [13, 0, 25], camera: [60, 43, 81] },
 ]
+const noSpots = []
 const initialCamera = new Vector3(-70, 41, 77)
 const initialTarget = new Vector3(0, 4, 3)
+const floorAccent = new Color('#eba851')
 
 class ViewerBoundary extends Component {
   state = {failed:false}
@@ -22,8 +27,9 @@ class ViewerBoundary extends Component {
   }
 }
 
-function Building({floor, focus, choose}) {
+function Building({floor, focus, choose, modelPath, hotspots}) {
   const {scene} = useGLTF(modelPath)
+  const invalidate = useThree(state=>state.invalidate)
   const [model] = useState(() => {
     const copy = scene.clone(true)
     copy.traverse(node => {
@@ -40,44 +46,41 @@ function Building({floor, focus, choose}) {
     if (node instanceof Mesh) node.material.dispose()
   }), [model])
   useEffect(() => {
-    for (let level = 1; level <= 4; level++) {
-      const group = model.getObjectByName(`Floor_${level}`)
-      if (group) {
-        group.visible = floor === 0 || level === floor
-        group.position.y = floor === 0 ? (level - 1) * 3.65 : .15
-      }
-    }
-    const roof = model.getObjectByName('Roof')
-    if (roof) roof.visible = floor === 0
+    const floorMeshes = new Set()
+    if (floor) model.getObjectByName(`Floor_${floor}`)?.traverse(node=>floorMeshes.add(node))
     model.traverse(node => {
       if (!(node instanceof Mesh)) return
       const material = node.material
       const name = node.parent?.name ?? ''
-      const highlighted = (focus === 'entry' && name.startsWith('Entrance_')) ||
+      const selected = floorMeshes.has(node)
+      const hotspot = (focus === 'entry' && name.startsWith('Entrance_')) ||
         (focus === 'parking' && name === 'Parking' && material.name === 'stripes')
       material.color.copy(material.userData.baseColor)
-      material.emissive.set(highlighted ? '#77b87e' : '#000')
-      material.emissiveIntensity = highlighted ? .75 : 0
+      if (selected) material.color.lerp(floorAccent,.58)
+      material.emissive.set(selected ? floorAccent : hotspot ? '#77b87e' : '#000')
+      material.emissiveIntensity = selected ? .26 : hotspot ? .75 : 0
     })
-  }, [model, floor, focus])
+    invalidate()
+  }, [model, floor, focus, invalidate])
 
   return <>
     <primitive object={model} />
-    {floor === 0 && spots.map(spot => <mesh key={spot.id} position={[...spot.position]} onClick={event => { event.stopPropagation(); choose(spot.id) }}>
+    {floor === 0 && hotspots.map(spot => <mesh key={spot.id} position={[...spot.position]} onClick={event => { event.stopPropagation(); choose(spot.id) }}>
       <sphereGeometry args={[.82, 18, 12]} /><meshBasicMaterial color={focus === spot.id ? '#d8edb9' : '#006952'} />
     </mesh>)}
   </>
 }
 
-function Scene({floor, focus, choose, action}) {
+function Scene({floor,focus,choose,action,modelPath,hotspots,solar}) {
+  const light = atmosphereFor(solar)
   const controls = useRef(null)
   const narrow = useThree(state => state.size.width / state.size.height < 1.25)
   const lastAction = useRef('')
   useEffect(() => {
     const orbit = controls.current
     if (!orbit) return
-    const spot = spots.find(item => item.id === focus)
-    const key = `${action.sequence}:${focus}:${floor}:${narrow}`
+    const spot = hotspots.find(item => item.id === focus)
+    const key = `${action.sequence}:${focus}:${narrow}`
     if (lastAction.current === key) return
     const focusChanged = lastAction.current.split(':')[1] !== focus
     lastAction.current = key
@@ -96,20 +99,20 @@ function Scene({floor, focus, choose, action}) {
       orbit.target.copy(initialTarget)
     }
     orbit.update()
-  }, [action, focus, floor, narrow])
+  }, [action, focus, narrow, hotspots])
 
   return <>
     <color attach="background" args={['#dce5df']} />
-    <ambientLight intensity={.63} />
-    <hemisphereLight args={['#ebf4ff','#58654c',1.38]} />
-    <directionalLight castShadow position={[-45,65,40]} intensity={1.75} color="#ffead5" shadow-mapSize={[1024,1024]} shadow-camera-left={-60} shadow-camera-right={60} shadow-camera-top={60} shadow-camera-bottom={-60} shadow-camera-far={180} shadow-normalBias={.05} />
+    <ambientLight intensity={.4+.23*light.daylight}/>
+    <hemisphereLight args={['#ebf4ff','#58654c',.55+.83*light.daylight]}/>
+    <directionalLight castShadow position={solar.direction.map(value=>value*80)} intensity={light.direct*.52} color="#ffead5" shadow-mapSize={[1024,1024]} shadow-camera-left={-60} shadow-camera-right={60} shadow-camera-top={60} shadow-camera-bottom={-60} shadow-camera-far={180} shadow-normalBias={.05} />
     <Environment resolution={128}>
       <Lightformer intensity={3} color="#c6dcf3" position={[0,5,0]} rotation={[Math.PI/2,0,0]} scale={[16,16,1]} />
       <Lightformer intensity={2} color="#9fb9df" position={[-6,0,5]} scale={[8,4,1]} />
       <Lightformer intensity={1} color="#788c6d" position={[0,-4,5]} scale={[12,4,1]} />
     </Environment>
     <mesh receiveShadow rotation={[-Math.PI / 2,0,0]} position={[0,-1.16,0]}><planeGeometry args={[850,850]} /><meshStandardMaterial color="#b9c8b8" /></mesh>
-    <Building floor={floor} focus={focus} choose={choose} />
+    <Building {...{floor,focus,choose,modelPath,hotspots}}/>
     <OrbitControls ref={controls} makeDefault target={initialTarget} enableDamping dampingFactor={.095} minDistance={23} maxDistance={190} maxPolarAngle={Math.PI / 2.03} />
   </>
 }
@@ -118,7 +121,7 @@ function LoadIndicator() {
   return <div className="viewer-loading" role="status">Loading the architectural model…</div>
 }
 
-function ModelReady({onReady}) {
+function ModelReady({onReady,modelPath}) {
   const {scene} = useGLTF(modelPath)
   useEffect(() => {
     if (new Box3().setFromObject(scene).isEmpty()) throw new Error('Empty architectural model')
@@ -127,8 +130,23 @@ function ModelReady({onReady}) {
   return null
 }
 
-export default function Viewer({focus, onFocus}) {
-  const [floor, setFloor] = useState(0)
+export default function Viewer({focus,onFocus,property,viewerBack,viewRequest=0}) {
+  const [floor,setFloor] = useState(0)
+  const [interior,setInterior] = useState(false)
+  const [basemap,setBasemap] = useState('satellite')
+  const [mapStatus,setMapStatus] = useState('loading')
+  const [mapModelReady,setMapModelReady] = useState(false)
+  const [imageryStatus,setImageryStatus] = useState('loading')
+  const controller = useRef(null)
+  const properties = useMemo(()=>[{...property,overlay:property.overlay ?? property.exterior}],[property])
+  const {solar,...timeControls} = useSolarTimeline(property)
+  const siteView = mapStatus!=='unavailable'
+  const original = property.id==='three-resource-square'
+  const hotspots = original ? spots : noSpots
+  const modelPath = property.exterior
+  const exteriorButton = useRef(null)
+  const needsExteriorFocus = useRef(false)
+  const handledViewRequest = useRef(0)
   const [action, setAction] = useState({name:'reset',sequence:0})
   const [retry, setRetry] = useState(0)
   const [ready, setReady] = useState(false)
@@ -139,14 +157,19 @@ export default function Viewer({focus, onFocus}) {
 
   useEffect(() => {
     const changed = () => setExpanded(document.fullscreenElement === frame.current)
-    const escape = (event) => { if (event.key === 'Escape') setPanelFullscreen(false) }
+    const escape = event => {
+      if (event.key==='Escape' && panelFullscreen) {
+        event.preventDefault()
+        setPanelFullscreen(false)
+      }
+    }
     document.addEventListener('fullscreenchange', changed)
     document.addEventListener('keydown', escape)
     return () => {
       document.removeEventListener('fullscreenchange', changed)
       document.removeEventListener('keydown', escape)
     }
-  }, [])
+  }, [panelFullscreen])
 
   async function fullscreen() {
     if (panelFullscreen) { setPanelFullscreen(false); return }
@@ -160,10 +183,50 @@ export default function Viewer({focus, onFocus}) {
   }
 
   const activeFloor = focus ? 0 : floor
-  const spot = spots.find(item => item.id === focus)
+  const spot = hotspots.find(item => item.id === focus)
+  useEffect(()=>{
+    if (interior || !controller.current || mapStatus!=='ready') return
+    const requested = handledViewRequest.current!==viewRequest
+    handledViewRequest.current = viewRequest
+    if (requested || (spot && mapModelReady)) controller.current.flyTo(property,false,undefined,{point:spot?.position})
+  },[interior,spot,mapStatus,mapModelReady,property,viewRequest])
+  function showInterior() {
+    onFocus('')
+    setFloor(activeFloor || 1)
+    setInterior(true)
+  }
+  function showExterior() {
+    needsExteriorFocus.current = true
+    if (siteView) {
+      setMapStatus('loading')
+      setMapModelReady(false)
+      setImageryStatus('loading')
+    }
+    setInterior(false)
+  }
+  useEffect(()=>{
+    if (!viewerBack || !interior) return
+    viewerBack.current = showExterior
+    return ()=>{viewerBack.current = null}
+  },[interior,viewerBack,siteView])
+  useEffect(()=>{
+    if (interior || !needsExteriorFocus.current || !exteriorButton.current) return
+    needsExteriorFocus.current = false
+    exteriorButton.current?.focus({preventScroll:true})
+  },[interior,mapStatus,ready])
+  function changeBasemap(next) {
+    if (next===basemap) return
+    setImageryStatus('loading')
+    setBasemap(next)
+  }
   function camera(name) {
-    if (name === 'reset' || name === 'rear') onFocus('')
-    setAction(previous => ({name,sequence:previous.sequence + 1}))
+    if (name==='reset' || name==='rear') onFocus('')
+    if (siteView) {
+      if (name==='in' || name==='out') controller.current?.zoom(name==='in' ? .2 : -.25)
+      else controller.current?.flyTo(property,false,undefined,{heading:name==='rear' ? 180 : 0})
+    } else {
+      setAction(previous => ({name,sequence:previous.sequence+1}))
+    }
   }
   const tools = [
     {label:'Zoom in', icon:Plus, run:()=>camera('in')},
@@ -174,32 +237,63 @@ export default function Viewer({focus, onFocus}) {
   ]
 
   return <div ref={frame} className={`viewer ${panelFullscreen ? 'viewer-expanded' : ''}`}>
-    <div className="viewer-stage">
-      <ViewerBoundary key={retry} onRetry={() => {useGLTF.clear(modelPath); setReady(false); setRetry(value => value + 1)}}>
-        <Suspense fallback={<LoadIndicator />}>
-          <ModelReady onReady={markReady} />
-          <Canvas shadows frameloop="demand" aria-label="Interactive conceptual exterior of Three Resource Square" dpr={[1,1.6]} camera={{position:initialCamera.toArray(), fov:43, near:.2, far:420}} fallback={<div className="viewer-loading">WebGL is unavailable on this device.</div>}>
-            <Scene floor={activeFloor} focus={focus} choose={onFocus} action={action} />
-          </Canvas>
-          
+    {interior ? <section className="viewer-interior-panel" aria-label="Interior tour">
+      <div className="viewer-interior-toolbar">
+        <button className="button dark" type="button" onClick={showExterior}><Building2 size={17}/> Back to Exterior</button>
+        <button className="viewer-fullscreen-toggle" type="button" aria-label={expanded || panelFullscreen ? 'Exit full screen' : 'Full screen'} onClick={fullscreen}>{expanded || panelFullscreen ? <Minimize size={19}/> : <Maximize size={19}/>}</button>
+      </div>
+      <div className="viewer-interior-timing"><TimeControls {...timeControls}/></div>
+      <div className="viewer-interior-stage">
+        <Suspense fallback={<LoadIndicator/>}>
+          <InteriorTour {...{property,solar}} interior level={floor} onLevel={setFloor} onReady={markReady}/>
         </Suspense>
-      </ViewerBoundary>
-      {ready && <><div className="viewer-tools" aria-label="Camera controls">{tools.map(({label,icon:Icon,run}) => <button key={label} type="button" title={label} aria-label={label} onClick={run}><Icon size={19}/></button>)}</div>
-      <div className="viewer-help">Drag to rotate · Pinch or scroll to zoom · Two-finger drag or right-drag to pan</div></>}
-    </div>
-    <div className="viewer-footer">
-      <div className="viewer-panel">
-        <div className="viewer-label"><Building2 size={19} /> Building levels</div>
-        <div className="pills" aria-label="Select building floor">{[0,1,2,3,4].map(value => <button key={value} aria-pressed={activeFloor === value} onClick={() => {onFocus('');setFloor(value);setAction(previous => ({name:'reset',sequence:previous.sequence + 1}))}}>{value ? `Floor ${value}` : 'All floors'}</button>)}</div>
-        <div className="viewer-hotspots pills" aria-label="Building hotspots">{spots.map(item => <button key={item.id} aria-pressed={item.id === focus} onClick={() => onFocus(item.id === focus ? '' : item.id)}>{item.title}</button>)}</div>
       </div>
-      <div className="viewer-detail" aria-live="polite">
-        <strong>{spot?.title ?? (activeFloor ? `Floor ${activeFloor} · isolated exterior` : 'Reference-based exterior')}</strong>
-        <p>{spot?.body ?? (activeFloor === 1 ? 'The official listing describes lobby exposure on the ground floor. The archived brochure shows selected suite layouts.' : activeFloor ? 'This isolated level shows conceptual exterior geometry.' : 'Select a level or an exterior hotspot to inspect the property.')}</p>
-        {activeFloor === 1 && <a href={`${brochure}#page=2`} target="_blank" rel="noreferrer">View historical Floor 1 plans</a>}
-        {activeFloor >= 3 && <a href={sublease} target="_blank" rel="noreferrer">Find the historical sublease flyer</a>}
-        {activeFloor === 2 && <p>A verified Floor 2 plan is unavailable.</p>}
+      <p className="viewer-interior-note">Conceptual interior · illustrative layout and furnishings</p>
+    </section> : <>
+      <div className={`viewer-stage ${siteView ? 'viewer-site-stage' : ''}`}>
+        {siteView ? <>
+          <Suspense fallback={<LoadIndicator/>}>
+            <SiteMap {...{properties,property,solar,controller,basemap}} selected={property.id} showNearby={false} level={activeFloor}
+              onStatus={setMapStatus} onImageryStatus={setImageryStatus} onModelReady={()=>setMapModelReady(true)} onModelError={()=>setMapStatus('unavailable')}/>
+          </Suspense>
+          {basemap==='satellite' && <SatelliteGrade solar={solar}/>}
+          <div className="map-layer-switch" aria-label="Map layers">
+            <button aria-pressed={basemap==='street'} onClick={()=>changeBasemap('street')}>Map</button>
+            <button aria-pressed={basemap==='satellite'} onClick={()=>changeBasemap('satellite')}>Satellite</button>
+          </div>
+          {imageryStatus!=='ready' && <p className="map-note viewer-site-note" role="status">
+            {imageryStatus==='unavailable' ? 'Map imagery is unavailable.' : 'Loading map imagery…'}
+          </p>}
+        </> : <ViewerBoundary key={retry} onRetry={() => {useGLTF.clear(modelPath); setReady(false); setRetry(value => value + 1)}}>
+          <Suspense fallback={<LoadIndicator />}>
+            <ModelReady onReady={markReady} modelPath={modelPath}/>
+            <Canvas shadows frameloop="demand" aria-label={`Interactive conceptual exterior of ${property.name}`} dpr={[1,1.6]} camera={{position:initialCamera.toArray(), fov:43, near:.2, far:420}} fallback={<div className="viewer-loading">WebGL is unavailable on this device.</div>}>
+              <Scene floor={activeFloor} focus={focus} choose={onFocus} {...{action,modelPath,hotspots,solar}} />
+            </Canvas>
+
+          </Suspense>
+        </ViewerBoundary>}
+        <TimeControls {...timeControls}/>
+        {(siteView ? mapStatus==='ready' : ready) && property.interiorModel && <button ref={exteriorButton} className="button dark viewer-interior" type="button" onClick={showInterior}>
+          <Layers3 size={17}/> Explore Interior
+        </button>}
+        {(siteView ? mapStatus==='ready' : ready) && <><div className="viewer-tools" aria-label="Camera controls">{tools.map(({label,icon:Icon,run}) => <button key={label} type="button" title={label} aria-label={label} onClick={run}><Icon size={19}/></button>)}</div>
+        <div className="viewer-help">Drag to rotate · Pinch or scroll to zoom · Two-finger drag or right-drag to pan</div></>}
       </div>
-    </div>
+      <div className="viewer-footer">
+        <div className="viewer-panel">
+          <div className="viewer-label"><Building2 size={19}/> Building levels</div>
+          <div className="pills" aria-label="Select building floor">{Array.from({length:property.floorCount+1},(_,index)=>index).map(value => <button key={value} aria-pressed={activeFloor === value} onClick={() => {onFocus('');setFloor(value)}}>{value ? `Floor ${value}` : 'All floors'}</button>)}</div>
+          {hotspots.length>0 && <div className="viewer-hotspots pills" aria-label="Building hotspots">{hotspots.map(item => <button key={item.id} aria-pressed={item.id === focus} onClick={() => onFocus(item.id === focus ? '' : item.id)}>{item.title}</button>)}</div>}
+        </div>
+        <div className="viewer-detail" aria-live="polite">
+          <strong>{spot?.title ?? (activeFloor ? `Floor ${activeFloor} · highlighted` : 'Reference-based exterior')}</strong>
+          <p>{spot?.body ?? (original && activeFloor === 1 ? 'The official listing describes lobby exposure on the ground floor. The archived brochure shows selected suite layouts.' : activeFloor ? 'The highlighted floor is shown in context with the rest of the building.' : original ? 'Select a level or an exterior hotspot to inspect the property.' : 'Select a level to highlight it.')}</p>
+          {original && activeFloor === 1 && <a href={`${brochure}#page=2`} target="_blank" rel="noreferrer">View historical Floor 1 plans</a>}
+          {original && activeFloor >= 3 && <a href={sublease} target="_blank" rel="noreferrer">Find the historical sublease flyer</a>}
+          {original && activeFloor === 2 && <p>A verified Floor 2 plan is unavailable.</p>}
+        </div>
+      </div>
+    </>}
   </div>
 }

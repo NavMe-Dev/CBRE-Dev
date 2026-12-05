@@ -51,7 +51,8 @@ export const rooms = [
   {id:'core',label:'Central spine',x:0,z:0,yaw:0,detail:'The central passage runs between the two service cores.',bounds:[0,0,4.9,9]},
   {id:'west',label:'West workstations',x:-21,z:5.9,yaw:1.2,detail:'Open office bench seating beyond the west service core.',bounds:[-26,0,14,25]},
   {id:'east',label:'East workstations',x:21,z:5.9,yaw:-1.2,detail:'Open office bench seating beyond the east service core.',bounds:[26,0,14,25]},
-  {id:'meeting',label:'North meeting room',x:4,z:-13.05,yaw:0,detail:'An enclosed meeting room beside the shared breakout area.',bounds:[4,-15,5,5.4]},
+  {id:'meeting',meeting:true,label:'North meeting room',x:4,z:-13.05,yaw:0,detail:'An enclosed meeting room beside the shared breakout area.',bounds:[4,-15,5,5.4]},
+  {id:'south-meeting',meeting:true,label:'South meeting room',x:-4,z:12.65,yaw:Math.PI,detail:'A meeting room next to the south arrival.',bounds:[-4,14.9,5,5.5]},
   {id:'breakout',label:'North breakout',x:0,z:-9.5,yaw:0,detail:'A shared touchdown and lounge area on the central axis.',bounds:[0,-10,5,6]},
 ]
 

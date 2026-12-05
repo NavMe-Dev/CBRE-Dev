@@ -6,8 +6,8 @@ export const hero = '/images/arrival.jpg'
 
 export const photos = [
   {src: hero, title:'Three Resource Square', category:'Exterior', credit:'CoStar', url:'https://www.costar.com/article/2011383122/three-resource-square'},
-  {src:'/images/campus.jpg', title:'Glazed entry and stone wings', category:'Entrance', credit:'Amy Tucker / Charlotte Business Journal', url:'https://www.bizjournals.com/charlotte/news/2024/11/19/re-mason-office-headquarters-move-university-city.html'},
-  {src:'/images/property.jpg', title:'Building and landscaped grounds', category:'Grounds', credit:'Praelium Commercial Real Estate', url:'https://www.praelium.com/properties/'},
+  {src:'/images/campus.jpg', title:'Glazed entry and stone wings', category:'Entrance', focus:'entry', credit:'Amy Tucker / Charlotte Business Journal', url:'https://www.bizjournals.com/charlotte/news/2024/11/19/re-mason-office-headquarters-move-university-city.html'},
+  {src:'/images/property.jpg', title:'Building and landscaped grounds', category:'Grounds', focus:'parking', credit:'Praelium Commercial Real Estate', url:'https://www.praelium.com/properties/'},
 ]
 
 export const amenities = [

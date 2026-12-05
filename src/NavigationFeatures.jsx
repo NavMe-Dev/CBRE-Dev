@@ -68,15 +68,45 @@ function BrokerFinder({initialName='',onExplore}) {
   </section>
 }
 
-function PropertyFinder({properties,onExplore,initialSale}) {
+function PropertyFinder({properties,listings=[],listingSnapshot,onExplore,initialSale}) {
   const [query,setQuery]=useState('')
   const [type,setType]=useState('')
   const [transaction,setTransaction]=useState(initialSale ? 'sale' : '')
   const [sort,setSort]=useState('name')
   const [layout,setLayout]=useState('grid')
-  const types=[...new Set(properties.map(item=>item.type))]
-  const filtered=properties.filter(item=>transaction!=='sale' && (!type || item.type===type) &&
-    matches(query,item.name,item.address,item.area)).sort((a,b)=>sort==='floors' ? b.floorCount-a.floorCount : a.name.localeCompare(b.name))
+  const [selectedId,setSelectedId]=useState('')
+  const inventory=listings.length ? listings : properties.map(item=>({...item,propertyType:item.type,dealType:'lease'}))
+  const selected=inventory.find(item=>item.id===selectedId)
+  const types=[...new Set(inventory.map(item=>item.propertyType))]
+  const filtered=inventory.filter(item=>
+    (!type || item.propertyType===type) &&
+    (transaction==='' || transaction==='lease' && ['lease','sale-lease'].includes(item.dealType) ||
+      transaction==='sale' && ['sale','sale-lease'].includes(item.dealType)) &&
+    matches(query,item.name,item.address,item.area ?? '')).sort((a,b)=>{
+      if(sort==='space') {
+        const area=item=>Number((item.space??'').replaceAll(',','').match(/\d+/)?.[0] ?? 0)
+        return area(b)-area(a)
+      }
+      return a.name.localeCompare(b.name)
+    })
+
+  if(selected) return <section className="directory-tool listing-detail" aria-label={`${selected.name} listing details`}>
+    <button type="button" className="text-link" onClick={()=>setSelectedId('')}>← Back to property listings</button>
+    <p className="eyebrow">{selected.propertyType} · {selected.dealType==='sale-lease'?'For sale or lease':`For ${selected.dealType}`}</p>
+    <h2>{selected.name}</h2>
+    <p>{selected.address}</p>
+    <dl>
+      {selected.space && <div><dt>Available space</dt><dd>{selected.space}</dd></div>}
+      {selected.salePrice && <div><dt>Sale price</dt><dd>{selected.salePrice}</dd></div>}
+      {selected.leasePrice && <div><dt>Lease pricing</dt><dd>{selected.leasePrice}</dd></div>}
+      {selected.pricing && <div><dt>Pricing</dt><dd>{selected.pricing}</dd></div>}
+      {selected.brokers?.length>0 && <div><dt>CBRE contacts shown</dt><dd>{selected.brokers.join(', ')}</dd></div>}
+    </dl>
+    {selected.highlights?.length>0 && <ul>{selected.highlights.map(item=><li key={item}>{item}</li>)}</ul>}
+    {listingSnapshot && <p className="listing-snapshot">{listingSnapshot}</p>}
+    {selected.propertyId && <button type="button" className="button dark" onClick={()=>onExplore(selected.propertyId)}>Explore this building in 3D</button>}
+  </section>
+
   return <section className="directory-tool" aria-label="Property finder">
     <div className="directory-filters">
       <label>Search properties<input type="search" placeholder="Name, address, or neighbourhood" value={query} onChange={event=>setQuery(event.target.value)}/></label>
@@ -84,20 +114,23 @@ function PropertyFinder({properties,onExplore,initialSale}) {
         <option value="">All transaction types</option><option value="lease">Lease enquiries</option><option value="sale">For sale</option>
       </select></label>
       <label>Property type<select value={type} onChange={event=>setType(event.target.value)}><option value="">All property types</option>{types.map(item=><option key={item}>{item}</option>)}</select></label>
-      <label>Sort by<select value={sort} onChange={event=>setSort(event.target.value)}><option value="name">Name A–Z</option><option value="floors">Most floors</option></select></label>
+      <label>Sort by<select value={sort} onChange={event=>setSort(event.target.value)}><option value="name">Name A–Z</option><option value="space">Largest space first</option></select></label>
     </div>
     <div className="directory-results-heading">
       <span role="status">{filtered.length} {filtered.length===1 ? 'property' : 'properties'}</span>
       <div className="pills" aria-label="Results layout">
         <button type="button" aria-pressed={layout==='grid'} onClick={()=>setLayout('grid')}>Grid</button>
         <button type="button" aria-pressed={layout==='list'} onClick={()=>setLayout('list')}>List</button>
-        <button type="button" onClick={()=>{setQuery('');setType('');setTransaction('');setSort('name')}}>Reset filters</button>
+        <button type="button" onClick={()=>{setQuery('');setType('');setTransaction('');setSort('name');setSelectedId('')}}>Reset filters</button>
       </div>
     </div>
-    {filtered.length>0 ? <ul className={`property-directory-results ${layout}`}>{filtered.map(item=><li key={item.id}><button type="button" onClick={()=>onExplore(item.id)}>
-      {item.photo && <img src={item.photo} alt="" loading="lazy"/>}
-      <span><strong>{item.name}</strong><small>{item.address}</small><small>{item.type} · {item.floorCount} floors</small></span><ChevronRight size={18} aria-hidden="true"/>
-    </button></li>)}</ul> : <p>{transaction==='sale' ? 'No verified sale listings in this portfolio.' : 'No properties match your filters.'}</p>}
+    {listingSnapshot && <p className="listing-snapshot">{listingSnapshot}</p>}
+    {filtered.length>0 ? <ul className={`property-directory-results ${layout}`}>{filtered.map(item=>{
+      const photo=properties.find(property=>property.id===item.propertyId)?.photo
+      return <li key={item.id}><button type="button" onClick={()=>setSelectedId(item.id)}>
+      {photo && <img src={photo} alt="" loading="lazy"/>}
+      <span><strong>{item.name}</strong><small>{item.address}</small><small>{item.propertyType} · {item.dealType==='sale-lease'?'For sale or lease':`For ${item.dealType}`}</small>{item.space && <small>{item.space}</small>}{item.pricing && <small>{item.pricing}</small>}</span><ChevronRight size={18} aria-hidden="true"/>
+    </button></li>})}</ul> : <p>{transaction==='sale' ? 'No sale listings match your filters.' : 'No properties match your filters.'}</p>}
   </section>
 }
 
@@ -130,11 +163,11 @@ function OfficeDirectory() {
   </section>
 }
 
-export default function NavigationFeatures({topic,section,properties,onExplore,onTopic}) {
+export default function NavigationFeatures({topic,section,properties,listings,listingSnapshot,onExplore,onTopic}) {
   if (topic==='Charlotte Office' || topic==='Find a CBRE Office in the United States') return <OfficeDirectory/>
   if (section==='People & Offices') return <BrokerFinder initialName={topic} onExplore={onExplore}/>
   if (section==='Properties' || topic==='Office' || topic==='See All Property Types' || topic==='United States') {
-    return <PropertyFinder properties={properties} initialSale={/for sale/i.test(topic)} onExplore={onExplore}/>
+    return <PropertyFinder {...{properties,listings,listingSnapshot}} initialSale={/for sale/i.test(topic)} onExplore={onExplore}/>
   }
   if (section==='Insights & Research') return <PropertyComparison properties={properties} onExplore={onExplore}/>
   if (section==='Careers') return <CareerFinder/>

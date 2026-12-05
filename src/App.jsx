@@ -3,7 +3,7 @@ import { Building2, CarFront, Dumbbell, Layers3, MapPin, Menu, X } from 'lucide-
 import { amenities, brochure, hero, listing, photos as originalPhotos, sublease } from './data'
 
 const Viewer = lazy(() => import('./Viewer'))
-const navigation = [['Overview', 'overview'], ['Explore 3D', 'explore'], ['Amenities', 'amenities'], ['Gallery', 'gallery'], ['Location', 'location']]
+const navigation = [['Overview', 'overview'], ['Explore 3D', 'explore'], ['Amenities', 'amenities'], ['Location', 'location']]
 const originalProperty = {
   id:'three-resource-square',name:'Three Resource Square',area:'University Research Park',
   address:'10815 David Taylor Drive, Charlotte, NC 28262',type:'Class A office',floorCount:4,built:'1999',size:'~126,500 SF',
@@ -12,25 +12,6 @@ const originalProperty = {
   timezone:'America/New_York',lat:35.33692818,lng:-80.76713113,
 }
 const amenityIcons = [Building2, CarFront, Dumbbell]
-
-function Gallery({photos,onInspect}) {
-  const categories = ['All', ...photos.map(photo => photo.category)]
-  const [category, setCategory] = useState('All')
-  const visible = photos.filter(photo => category === 'All' || category === photo.category)
-
-  return <section id="gallery" className="section shell">
-    <div className="section-heading"><div><p className="eyebrow">Property photography</p><h2>Architectural gallery</h2></div>
-      {photos.length>1 && <div className="pills" aria-label="Gallery filters">{categories.map(item => <button key={item} aria-pressed={category === item} onClick={() => setCategory(item)}>{item}</button>)}</div>}
-    </div>
-    <div className="gallery-grid">{visible.map(photo => <figure key={photo.src}>
-      <button className="gallery-image" aria-label={`Explore ${photo.title} in 3D`} onClick={()=>onInspect(photo.focus ?? '')}>
-        <img src={photo.src} alt={photo.title} loading="lazy"/><span><Layers3 size={17} aria-hidden="true"/> View in 3D</span>
-      </button>
-      <figcaption><strong>{photo.title}</strong><a href={photo.url} target="_blank" rel="noreferrer">{photo.credit}</a></figcaption>
-    </figure>)}</div>
-
-  </section>
-}
 
 function Enquiry({property,original}) {
   const [status, setStatus] = useState('')
@@ -48,9 +29,8 @@ function Enquiry({property,original}) {
   }
   return <section className="contact" id="contact"><div className="section shell contact-grid">
     <div><p className="eyebrow">Leasing enquiries</p><h2>Plan your next visit.</h2>
-      <p>{original ? 'Request property information or arrange a tour through the CBRE listing contacts, Joe Franco and Addison Stratton.' : 'Prepare an enquiry and use the property source to find the listed contact details.'}</p>
-      <a className="button light" href={original ? listing : property.source} target="_blank" rel="noreferrer">{original ? 'Contact CBRE' : 'View property source'}</a>
-      <a className="profile" href="https://www.cbre.com/people/john-christenbury" target="_blank" rel="noreferrer">John Christenbury · CBRE tenant representation</a>
+      <p>Prepare an enquiry draft here, or browse the locally stored property listings in the explorer. Availability and contact details can change.</p>
+      <a className="button light" href="/?view=map">Browse local property listings</a>
     </div>
     <form onSubmit={prepare} className="enquiry">
       <label>Full name<input required name="Full name" autoComplete="name" maxLength={120} /></label>
@@ -74,7 +54,10 @@ export default function App({embedded=false,onInspect,viewerBack,property=origin
   const returnToExterior = viewerBack ?? localViewerBack
   const original = property.id===originalProperty.id
   const photos = original ? originalPhotos : [{src:property.photo,title:property.name,category:'Exterior',credit:'Property source',url:property.source}].filter(photo=>photo.src)
-  const buildingAmenities = original ? amenities : (property.amenities ?? []).map(title=>({id:title,title}))
+  const buildingAmenities = original ? amenities : (property.amenities ?? []).map(title=>({
+    id:title.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,''),
+    title
+  }))
   function scrollToTour() {
     exploreSection.current?.scrollIntoView({block:'start'})
     exploreSection.current?.focus({preventScroll:true})
@@ -123,7 +106,7 @@ export default function App({embedded=false,onInspect,viewerBack,property=origin
       </div></section>}
       {!embedded && <section id="overview" className="shell section">
         <div className="overview"><div><p className="eyebrow">Property overview</p><h2>A {property.type} in<br/>{property.area}.</h2></div>
-        <div><p>{original ? 'Three Resource Square is a four-story office building with a glass-fronted arrival, surface parking and an on-site fitness facility. The property sits near UNC Charlotte.' : `${property.name} is a ${property.floorCount}-story office building at ${property.address}.`}</p><a className="text-link" href={original ? listing : property.source} target="_blank" rel="noreferrer">{original ? 'View the official CBRE listing' : 'View property source'}</a></div></div>
+        <div><p>{original ? 'Three Resource Square is a four-story office building with a glass-fronted arrival and surface parking. The property sits near UNC Charlotte.' : `${property.name} is a ${property.floorCount}-story office building at ${property.address}.`}</p><a className="text-link" href="/?view=map">Open this property in the local explorer</a></div></div>
         <dl className="facts">
           {property.size && <div><dd>{original ? <>~126,500 <small>SF</small></> : property.size}</dd><dt>Building area{original ? ' · buyer-reported' : ''}</dt></div>}
           <div><dd>{property.floorCount}</dd><dt>Office floors</dt></div>
@@ -131,14 +114,13 @@ export default function App({embedded=false,onInspect,viewerBack,property=origin
           {original && <div><dd>6.5 <small>/ 1,000 SF</small></dd><dt>Parking ratio · CBRE listing</dt></div>}
         </dl>
       </section>}
-      {!embedded && <section id="amenities" className="shell section">
+      <section id="amenities" className="shell section">
         <p className="eyebrow">On site</p><h2>Property amenities</h2>
         <div className="amenity-grid">{buildingAmenities.map((amenity, i) => {const Icon = amenityIcons[i % amenityIcons.length]; return <article key={amenity.id}>
           <Icon size={27} strokeWidth={1.5} /><h3>{amenity.title}</h3>{amenity.body && <p>{amenity.body}</p>}
-          {original && (amenity.id === 'fitness' ? <a className="text-link" href={listing} target="_blank" rel="noreferrer">View listing details</a> : <button className="text-link" onClick={() => inspect(amenity.id)}>Locate in 3D</button>)}
+          <button className="text-link" onClick={() => inspect(amenity.id)}>Locate in 3D</button>
         </article>})}</div>
-      </section>}
-      {photos.length>0 && <Gallery photos={photos} onInspect={inspect}/>}
+      </section>
       {!embedded && <section id="location" className="location" aria-labelledby="location-title"><div className="shell section location-grid"><div>
         <p className="eyebrow">Charlotte, North Carolina</p><h2 id="location-title">{property.area}</h2>
         <p>{property.address}</p>

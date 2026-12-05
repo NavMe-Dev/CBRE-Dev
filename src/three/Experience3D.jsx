@@ -16,7 +16,7 @@ import {reducedMotion} from '../geospatial/settings'
 
 const obstacles = [...fixedWalls,...objects]
 const resetView = [-66,38,72]
-const sampleArrival = {x:0,z:4.6,yaw:0,pitch:0}
+const sampleArrival = {x:0,z:0,yaw:0,pitch:0}
 const keys = {w:'forward',arrowup:'forward',s:'back',arrowdown:'back',a:'left',arrowleft:'left',d:'right',arrowright:'right'}
 const sampleCanWalk = (x,z) => !obstacles.some(([ox,oz,w,d]) => Math.abs(x-ox)<w/2+.27 && Math.abs(z-oz)<d/2+.27) && Math.abs(x)<7.72 && Math.abs(z)<5.72
 
@@ -136,7 +136,7 @@ function ExteriorCamera({command,level,entryPose}) {
       camera.updateProjectionMatrix()
       control.update()
     }
-    if(level>0) start.setLength(start.length()*.80)
+    if(level>0) start.setLength(start.length()*.72)
     const timeline=gsap.timeline({
       defaults:{duration:reducedMotion()?0:command.kind==='entry' ? 1.25 : .72,ease:'power2.inOut'},
       onUpdate:()=>{camera.updateProjectionMatrix();control.update();invalidate()}
@@ -231,7 +231,7 @@ function Viewport({property,interior,solar,level,destination,move,look,command,o
   const url = interior ? property.interiorModel : property.exterior
   const overviewScale=layout ? 3.7 : 1
   return <Canvas key={view} onCreated={({gl})=>{gl.localClippingEnabled=true}} shadows="percentage" dpr={[1,1.45]} frameloop={interior && view==='walk' ? 'always' : 'demand'}
-    camera={{position:interior ? (view==='walk' ? [0,1.61,layout?.arrival.z ?? 4.5] : (view==='dollhouse' ? [12,15,16] : [0,21,8]).map(value=>value*overviewScale)) : resetView, fov:interior ? 67 : 38,near:.05,far:550}}
+    camera={{position:interior ? (view==='walk' ? [0,1.61,layout?.arrival.z ?? 0] : (view==='dollhouse' ? [12,15,16] : [0,21,8]).map(value=>value*overviewScale)) : resetView, fov:interior ? view==='walk' ? 56 : 67 : 38,near:.05,far:550}}
     fallback={<SceneMessage onReady={onReady}>WebGL is unavailable on this device.</SceneMessage>}>
     <FirstFrame onReady={onReady}/>
     <Lighting solar={solar} interior={interior} layout={layout} />
@@ -239,7 +239,10 @@ function Viewport({property,interior,solar,level,destination,move,look,command,o
     {interior ? <>
       {!layout && <OfficeAisle/>}
       {view==='walk' && !layout && <mesh receiveShadow position={[0,-.13,7.8]} rotation={[-Math.PI/2,0,0]}><planeGeometry args={[29,13]} /><meshStandardMaterial color="#657366" /></mesh>}
-      {view==='walk' ? <Walker destination={destination} move={move} look={look} level={level} onArrive={onArrive} playerState={playerState} layout={layout} /> : <>
+      {view==='walk' ? <>
+        <Walker destination={destination} move={move} look={look} level={level} onArrive={onArrive} playerState={playerState} layout={layout} />
+        {selected && <RoomHighlight bounds={layout?.rooms.find(room=>room.id===selected)?.bounds ?? roomBounds[selected]}/>}
+      </> : <>
         <OrbitControls makeDefault enableDamping minDistance={6} maxDistance={45*overviewScale} maxPolarAngle={Math.PI*.39}/>
         {view==='dollhouse' && <ProjectRoomTags rooms={rooms} tags={roomTags}/>}
         {selected && <RoomHighlight bounds={layout?.rooms.find(room=>room.id===selected)?.bounds ?? roomBounds[selected]}/>}
@@ -370,6 +373,7 @@ export default function Experience3D({property,solar,interior,level,onLevel,onEn
   function visitRoom(item) {
     if (!item) return
     setChosenRoom(item.id)
+    setSelected(item.id)
     setDestination({...item})
     stage.current?.focus({preventScroll:true})
   }
@@ -410,7 +414,7 @@ export default function Experience3D({property,solar,interior,level,onLevel,onEn
         </Suspense>
       </ModelBoundary>
       {interior && view==='dollhouse' && <div ref={roomTags} className="dollhouse-room-tags" role="group" aria-label="Room pins">
-        {rooms.map(item=><button key={item.id} className="dollhouse-room-tag" aria-pressed={item.id===selected} aria-label={item.label} onClick={()=>setSelected(item.id)}><MapPin size={13} aria-hidden="true"/><span>{item.label}</span></button>)}
+        {rooms.map(item=><button key={item.id} className="dollhouse-room-tag" aria-pressed={item.id===selected} aria-label={`${item.label} room`} onClick={()=>setSelected(item.id)}><MapPin size={13} aria-hidden="true"/><span>{item.label}</span></button>)}
       </div>}
     </div>}
     {!interior && <BuildingFloors {...{property,level,onLevel,onEnter}}/>}
@@ -424,13 +428,15 @@ export default function Experience3D({property,solar,interior,level,onLevel,onEn
         <label className="floor-picker">Floor<select value={activeLevel} onChange={event => changeLevel(Number(event.target.value))}>
           {Array.from({length:property.floorCount},(_,index) => <option key={index} value={index+1}>Floor {index+1}</option>)}
         </select></label>
+        {view==='walk' && <label className="room-picker">Room
+          <select className="walk-destination" aria-label="Walkthrough destination"
+            value={chosenRoom} onChange={event=>visitRoom(rooms.find(item=>item.id===event.target.value))}>
+            <option value="" disabled>Choose a room</option>
+            {rooms.map(item=><option key={item.id} value={item.id}>{item.label}</option>)}
+          </select>
+        </label>}
         {view==='walk' && <p className="walk-instruction">Choose a room, use WASD or the arrow controls, and drag to look around.</p>}
       </div>
-      {view==='walk' && <select className="walk-destination" aria-label="Walkthrough destination"
-        value={chosenRoom} onChange={event=>visitRoom(rooms.find(item=>item.id===event.target.value))}>
-        <option value="" disabled>Choose a room</option>
-        {rooms.map(item=><option key={item.id} value={item.id}>{item.label}</option>)}
-      </select>}
       {view==='walk' && <div className="walk-arrows" aria-label="Movement controls">{directions.map(([direction,label,Icon]) =>
         <button key={direction} aria-label={label}
           onPointerDown={event => {setDestination(null);event.currentTarget.setPointerCapture(event.pointerId);move.current.add(direction)}}

@@ -19,14 +19,12 @@ const GoogleNearby = lazy(() => import('./geospatial/GoogleNearby.jsx'))
 const LocalBuilding = lazy(() => import('./three/Experience3D.jsx'))
 const markSceneReady = () => {}
 const EsriMap = lazy(() => import('./geospatial/EsriMap.jsx'))
-const profile = 'https://www.cbre.com/people/john-christenbury'
-
-function Intro({enter,entering,leaving,onLeave,properties}) {
+function Intro({enter,entering,leaving,onLeave,properties,listings,listingSnapshot}) {
   useEffect(()=>{if (leaving && reducedMotion()) onLeave()},[leaving,onLeave])
   return <main className={`executive-intro ${entering ? 'intro-overlay' : ''} ${leaving ? 'intro-leaving' : ''}`} inert={leaving} onAnimationEnd={event=>{if(event.target===event.currentTarget && leaving) onLeave()}}>
     <img className="executive-city" src="/images/arrival.jpg" alt="Glass façade of Three Resource Square in Charlotte" fetchPriority="high" />
     <img className="executive-portrait" src="/images/executive-portrait-reference.png" alt="Portrait from the supplied landing design" fetchPriority="high" />
-    <SiteNavigation credit properties={properties} onExplore={enter}/>
+    <SiteNavigation credit {...{properties,listings,listingSnapshot}} onExplore={enter}/>
     <div className="executive-copy">
       <span className="platform-eyebrow"><MapPin size={15} /> Charlotte, North Carolina</span>
       <h1>John<br />Christenbury<span>.</span></h1>
@@ -34,7 +32,7 @@ function Intro({enter,entering,leaving,onLeave,properties}) {
       <p className="executive-description">John works within CBRE’s Tenant Representation Group, where he focuses on the needs of Tenants. He serves as their strategic advisor, lowering real estate costs and occupancy risks, while maximizing workplace flexibility and productivity. His clients find the knowledge of their industry and powerful network as an added resource to real estate experience.</p>
       <div className="executive-actions">
         <button className="platform-primary" onClick={()=>enter()} disabled={entering}><Globe2 size={19} /> Explore Properties</button>
-        <a href={profile} target="_blank" rel="noreferrer">Official CBRE profile <ArrowUpRight size={15}/></a>
+        <a href="/?view=map">View local listings <ArrowUpRight size={15}/></a>
       </div>
     </div>
   </main>
@@ -242,6 +240,7 @@ function Explorer({data,back,onMapReady,initialPropertyId}) {
     if (propertyPage) return
     rememberView()
     setMode('property-page')
+    controller.current?.flyTo(property,false,undefined,{range:140,pitch:-18})
     sidebar.current?.scrollTo({top:0,behavior:'instant'})
     if (basemap==='street') changeBasemap('satellite')
   }
@@ -250,10 +249,21 @@ function Explorer({data,back,onMapReady,initialPropertyId}) {
     setInside(true)
   }
   function inspectBuilding(feature) {
-    const point = feature==='entry' ? [5.7,2.3,14.9] : feature==='parking' ? [13,0,25] : undefined
+    const target=property.amenityTargets?.[feature]
+    const fallback={
+      entry:{point:[5.7,2.3,14.9],label:'Ground-floor lobby',radii:[5,3.5,5]},
+      parking:{point:[0,0,25],label:'Surface parking',radii:[42,2.5,8]}
+    }[feature]
+    const amenity=target ?? fallback
     if (neighbourhood) goBack()
     setInside(false)
-    controller.current?.flyTo(property,false,undefined,{point})
+    setLevel(0)
+    controller.current?.flyTo(property,false,undefined,{
+      point:amenity?.point,
+      feature:amenity ? feature : undefined,
+      featureLabel:amenity?.label,
+      focusRadii:amenity?.radii
+    })
     content.current?.scrollTo({top:0})
   }
 
@@ -348,7 +358,7 @@ function Explorer({data,back,onMapReady,initialPropertyId}) {
   </div>
 
   return <div className="explorer">
-    <SiteNavigation onHome={back} onBack={goBack} onExplore={browseProperties} properties={data.properties}/>
+    <SiteNavigation onHome={back} onBack={goBack} onExplore={browseProperties} properties={data.properties} listings={data.listings ?? []} listingSnapshot={data.listingSnapshot}/>
     <div className="explorer-content" ref={content}>
       {mapWorkspace}
       {propertyPage && <div className="explorer-property-page">
@@ -379,6 +389,6 @@ export default function Platform() {
     {entered && (error ? <main className="portfolio-loading" role="alert"><h1>Property inventory unavailable</h1><button className="platform-primary" onClick={retry}>Retry loading data</button><button onClick={close}>Back to introduction</button></main> :
       data ? <div inert={introVisible}><Explorer data={data} back={close} onMapReady={onMapReady} initialPropertyId={initialPropertyId}/></div> :
       <main className="portfolio-loading" role="status">Loading the verified property inventory…</main>)}
-    {introVisible && <Intro properties={data?.properties} enter={propertyId=>{setInitialPropertyId(propertyId);setEntered(true)}} entering={entered} leaving={entered && (mapReady || error)} onLeave={()=>setIntroVisible(false)}/>}
+    {introVisible && <Intro properties={data?.properties} listings={data?.listings} listingSnapshot={data?.listingSnapshot} enter={propertyId=>{setInitialPropertyId(propertyId);setEntered(true)}} entering={entered} leaving={entered && (mapReady || error)} onLeave={()=>setIntroVisible(false)}/>}
   </>
 }

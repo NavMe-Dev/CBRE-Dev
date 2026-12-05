@@ -1,0 +1,50 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import {mergeCatalog} from '../src/services/propertyService.js'
+
+test('remote catalogs retain bundled listings and model amenity data',()=>{
+  const bundled={
+    properties:[{
+      id:'three-resource-square',
+      amenities:['Ground-floor lobby','Surface parking'],
+      amenityTargets:{entry:{point:[1,2,3]},parking:{point:[4,5,6]}}
+    }],
+    listings:[{id:'local-listing'}],
+    listingSnapshot:'bundled snapshot'
+  }
+  const remote={
+    properties:[{id:'three-resource-square',name:'Three Resource Square',amenityTargets:{entry:{label:'Remote lobby'}}}],
+    facilities:[]
+  }
+
+  const result=mergeCatalog(remote,bundled)
+
+  assert.deepEqual(result.listings,bundled.listings)
+  assert.equal(result.listingSnapshot,bundled.listingSnapshot)
+  assert.deepEqual(result.properties[0].amenities,bundled.properties[0].amenities)
+  assert.deepEqual(result.properties[0].amenityTargets,{
+    entry:{label:'Remote lobby'},
+    parking:{point:[4,5,6]}
+  })
+})
+
+test('remote catalog listings and amenity data take precedence when present',()=>{
+  const bundled={
+    properties:[{id:'property',amenities:['Lobby'],amenityTargets:{lobby:{point:[1,2,3]}}}],
+    listings:[{id:'bundled-listing'}],
+    listingSnapshot:'bundled snapshot'
+  }
+  const remote={
+    properties:[{id:'property',amenities:['Reception'],amenityTargets:{lobby:{point:[3,2,1]}}}],
+    facilities:[],
+    listings:[{id:'remote-listing'}],
+    listingSnapshot:'remote snapshot'
+  }
+
+  const result=mergeCatalog(remote,bundled)
+
+  assert.deepEqual(result.listings,remote.listings)
+  assert.equal(result.listingSnapshot,remote.listingSnapshot)
+  assert.deepEqual(result.properties[0].amenities,remote.properties[0].amenities)
+  assert.deepEqual(result.properties[0].amenityTargets.lobby,remote.properties[0].amenityTargets.lobby)
+})

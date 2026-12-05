@@ -102,9 +102,15 @@
 .model-disclosure{position:absolute;left:17px;bottom:13px;background:#0b2822ed;padding:.42rem .7rem;border-radius:4px;color:#e8efe8;font-size:.78rem;pointer-events:none}
 .local-actions,.walk-panel{position:absolute;left:17px;top:17px;z-index:2}
 .local-actions{display:flex;gap:4px;padding:4px}
-.walk-panel{width:min(280px,calc(100% - 34px));padding:.8rem;max-height:calc(100% - 100px);overflow:auto}
+.walk-panel{top:62px;width:min(280px,calc(100% - 34px));padding:.8rem;max-height:calc(100% - 145px);overflow:auto}
 .walk-heading strong{font-size:.9rem}
 .floor-picker{display:flex;justify-content:space-between;align-items:center;font-size:.86rem;gap:8px}
+.room-picker{display:grid;gap:.35rem;margin-top:.55rem;font-size:.86rem}
+.walk-panel .walk-destination{
+  position:static;z-index:auto;width:100%;min-height:36px;margin:0;padding:.4rem .5rem;
+  border:1px solid #71927c8f;border-radius:4px;background:#15372d;color:#f4f7ee;
+  color-scheme:dark;font-size:.81rem;font-weight:650;
+}
 .walk-instruction{font-size:.82rem;margin:.66rem 0 0;color:#d0e1d4}
 .walk-arrows{position:absolute;right:24px;bottom:24px;display:grid;grid-template-columns:repeat(3,30px);gap:3px;touch-action:none}
 .walk-arrows button{width:30px;height:30px;background:#09231df2;border:1px solid #a9c8b25e;border-radius:4px;display:grid;place-items:center}
@@ -324,11 +330,6 @@
   .explorer-stage,.map-exterior .building-levels,.experience-reveal.is-ready .floor-plan svg{animation:none}
 }
 
-.walk-destination{
-  position:absolute;z-index:2;left:16px;bottom:24px;width:min(184px,calc(100% - 126px));
-  min-height:34px;padding:.3rem .48rem;border:1px solid #a9c8b25e;border-radius:4px;
-  background:#09231df2;color:#f5f7f1;color-scheme:dark;font-size:.78rem;font-weight:650;
-}
 .explorer-workspace.is-neighbourhood{
   position:relative;grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr);
   --discovery-width:330px;
@@ -427,16 +428,15 @@
 }
 .dollhouse-room-tag span{
   position:absolute;bottom:calc(100% + 5px);left:50%;transform:translateX(-50%);
-  display:none;border-radius:5px;padding:.32rem .5rem;background:#123b30;color:#f5f7f1;
+  display:block;border-radius:5px;padding:.32rem .5rem;background:#123b30;color:#f5f7f1;
   white-space:nowrap;pointer-events:none;
 }
 .dollhouse-room-tag:is(:hover,:focus-visible,[aria-pressed=true]){
   z-index:1;background:var(--explorer-accent);border-color:#337b61;
 }
-.dollhouse-room-tag:is(:hover,:focus-visible,[aria-pressed=true]) span{display:block}
 .walk-arrows{z-index:2}
 .walk-arrows button:is(:hover,:active){background:#254239;border-color:#c2d3c7}
-@media(max-width:540px){.walk-destination{left:8px;bottom:34px}}
+@media(max-width:760px){.walk-panel{top:58px;max-height:calc(100% - 130px)}}
 
 .site-navigation{
   position:relative;z-index:10;display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;
@@ -524,7 +524,7 @@
 .building-floor-buttons button[aria-pressed=true]{background:#123b30;color:#f5f7f1;border-color:#123b30}
 .building-floor-controls .platform-primary,.building-exterior-button{width:100%}
 .building-exterior-button{margin:.8rem 0 1rem}
-.explorer-building-interior .walk-panel,.explorer-building-interior .plan-toolbar{top:52px}
+.explorer-building-interior .walk-panel,.explorer-building-interior .plan-toolbar{top:62px}
 
 .cesium-map-layout{position:absolute;inset:0;display:grid;grid-template-rows:minmax(0,1fr) auto}
 .cesium-map-layout>.photorealism{position:relative;inset:auto;min-height:0}
@@ -578,6 +578,16 @@
 .property-directory-results.grid button{grid-template-columns:minmax(0,1fr) auto;align-content:start}
 .property-directory-results img{object-fit:cover;width:92px;height:62px;border-radius:4px}
 .property-directory-results.grid img{grid-column:1/-1;width:100%;height:clamp(104px,17vw,172px)}
+.listing-detail{padding-bottom:1.2rem}
+.listing-detail h2{margin:.35rem 0}
+.listing-detail .eyebrow{margin:.9rem 0 0;color:#42665b;font-size:.75rem;font-weight:700;letter-spacing:.1em;text-transform:uppercase}
+.listing-detail dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:.65rem;margin:1rem 0}
+.listing-detail dt{font-size:.76rem;color:#42665b}
+.listing-detail dd{margin:.15rem 0 0;font-weight:700}
+.listing-detail ul{padding-left:1.2rem}
+.listing-detail li{margin:.22rem 0}
+.listing-snapshot{color:#42665b;font-size:.8rem;margin:.75rem 0}
+.listing-detail .button{margin-top:.45rem}
 .directory-table-wrap{overflow:auto}
 .directory-table{width:100%;text-align:left;border-collapse:collapse;font-size:.86rem}
 .directory-table :is(th,td){padding:.55rem;border-bottom:1px solid #c8d8d0}
@@ -592,13 +602,20 @@
 }
 
 .map-shooting-stars{position:absolute;inset:0 0 auto;overflow:hidden;pointer-events:none;z-index:1}
-.map-shooting-stars:not([hidden])::before{
-  content:"";position:absolute;top:39px;left:55%;width:86px;height:2px;border-radius:99px;
-  background:linear-gradient(90deg,transparent,#d7e8ff 80%,#fff);box-shadow:5px 0 10px #94beff80;
-  opacity:0;animation:night-meteor 7s ease-out infinite;
+.map-shooting-stars canvas{position:absolute;inset:0;pointer-events:none}
+.map-shooting-stars:not([hidden]) .shooting-star{
+  position:absolute;width:36px;height:1px;border-radius:99px;z-index:1;
+  background:linear-gradient(90deg,transparent,#d7e8ff 75%,#fff);box-shadow:3px 0 7px #94beff80;
+  opacity:0;animation:night-meteor 24s ease-out infinite;
 }
 @keyframes night-meteor{
-  0%,3%{opacity:0;transform:translate(-46px,-13px) rotate(19deg) scaleX(.4)}
-  7%{opacity:1}
-  16%,100%{opacity:0;transform:translate(75px,28px) rotate(19deg) scaleX(1)}
+  0%,88%{opacity:0;transform:translate(-30px,-8px) rotate(20deg) scaleX(.35)}
+  90%{opacity:.78}
+  93%,100%{opacity:0;transform:translate(48px,17px) rotate(20deg) scaleX(.75)}
+}
+.shooting-star:nth-of-type(1){top:16%;left:24%;animation-delay:-1s}
+.shooting-star:nth-of-type(2){top:38%;left:68%;animation-delay:-9s}
+.shooting-star:nth-of-type(3){top:57%;left:43%;animation-delay:-17s}
+@media(prefers-reduced-motion:reduce){
+  .map-shooting-stars:not([hidden]) .shooting-star{animation:none}
 }

@@ -14,6 +14,7 @@ const activePinLabel = Color.fromCssColorString('#126955')
 const ink = Color.fromCssColorString('#081e18')
 const service = 'https://services.arcgisonline.com/ArcGIS/rest/services'
 const gltfToModel = Matrix4.multiplyTransformation(Axis.Y_UP_TO_Z_UP,Axis.Z_UP_TO_X_UP,new Matrix4())
+const nightSkyAltitude = -.21
 
 function applyModelLighting(shader,atmosphere) {
   shader.setUniform('u_exposure',.58+.42*atmosphere.daylight)
@@ -51,7 +52,12 @@ function floorShader(origin,up) {
       u_warmth:{type:UniformType.FLOAT,value:0},
       u_origin:{type:UniformType.VEC3,value:origin},
       u_up:{type:UniformType.VEC3,value:up},
-      u_floorBand:{type:UniformType.VEC2,value:new Cartesian2(-1000,-999)}
+      u_floorBand:{type:UniformType.VEC2,value:new Cartesian2(-1000,-999)},
+      u_focusPosition:{type:UniformType.VEC3,value:new Cartesian3()},
+      u_focusRight:{type:UniformType.VEC3,value:new Cartesian3(1,0,0)},
+      u_focusForward:{type:UniformType.VEC3,value:new Cartesian3(0,0,1)},
+      u_focusRadii:{type:UniformType.VEC3,value:new Cartesian3(1,1,1)},
+      u_focusEnabled:{type:UniformType.FLOAT,value:0}
     },
     fragmentShaderText:`
       void fragmentMain(FragmentInput fsInput,inout czm_modelMaterial material) {
@@ -60,10 +66,21 @@ function floorShader(origin,up) {
           (1.0-smoothstep(u_floorBand.y-.32,u_floorBand.y,h));
         float masonry=smoothstep(.17,.48,material.diffuse.r)*
           smoothstep(.015,.12,material.diffuse.r-material.diffuse.b);
+        vec3 focusDelta=fsInput.attributes.positionWC-u_focusPosition;
+        float focusDistance=length(vec3(
+          dot(focusDelta,u_focusRight)/u_focusRadii.x,
+          dot(focusDelta,u_up)/u_focusRadii.y,
+          dot(focusDelta,u_focusForward)/u_focusRadii.z
+        ));
+        float focused=(1.0-smoothstep(.76,1.0,focusDistance))*u_focusEnabled;
+        float focusRim=(smoothstep(.70,.77,focusDistance)*(1.0-smoothstep(.77,.84,focusDistance))+
+          smoothstep(.96,1.03,focusDistance)*(1.0-smoothstep(1.03,1.10,focusDistance)))*u_focusEnabled;
         material.diffuse=mix(material.diffuse,vec3(.52,.48,.42),masonry*.24);
         material.diffuse*=u_exposure*mix(vec3(1.0),vec3(1.15,0.96,0.8),u_warmth);
         material.diffuse=mix(material.diffuse,vec3(.92,.57,.27),selected*.30);
         material.emissive+=vec3(.23,.105,.035)*selected*.62;
+        material.diffuse=mix(material.diffuse,vec3(.96,.66,.36),focused*.12);
+        material.emissive+=vec3(.48,.22,.07)*focusRim*.55;
       }
     `
   })
@@ -71,9 +88,11 @@ function floorShader(origin,up) {
 
 export default function EsriMap({properties,property,solar,onSelect,onFacility,onFacilityHover,onStatus,onImageryStatus,onModelError,onModelReady,onOrbitChange,controller,facilities,radius,facility,hoveredFacility,selected,basemap,showNearby,level}) {
   const photorealistic = basemap==='photorealistic'
+  const nightSkyVisible = solar.altitude < nightSkyAltitude
   const host = useRef(null)
   const credits = useRef(null)
   const shootingStars = useRef(null)
+  const starField = useRef(null)
   const state = useRef(null)
   const callbacks = useRef(null)
   callbacks.current = {onSelect,onFacility,onFacilityHover,onStatus,onImageryStatus,onModelError,onModelReady,onOrbitChange,property,selected,basemap,level,showNearby,solar,facilities}
@@ -91,6 +110,8 @@ export default function EsriMap({properties,property,solar,onSelect,onFacility,o
     let imageryRequest=0
     let googleActive = false
     let imageryTimer
+    let amenityPin
+    let pendingFeatureFocus
     const labels = new Map()
     const pinImage = createPropertyPin()
     const canvas = host.current
@@ -150,9 +171,15 @@ export default function EsriMap({properties,property,solar,onSelect,onFacility,o
       highlight(null)
     }
 
-    function flyTo(item,context=false,onSettled,{heading=0,point,pitch,range,orbit=false}={}) {
+    function flyTo(item,context=false,onSettled,{heading=0,point,pitch,range,orbit=false,feature,featureLabel,focusRadii}={}) {
       if (!alive) return
       const count = ++flight
+      pendingFeatureFocus = feature ? {item,point,feature,featureLabel,focusRadii} : null
+      if(amenityPin) {
+        viewer.entities.remove(amenityPin)
+        amenityPin=null
+      }
+      for(const {shader} of floorShaders.values()) shader.setUniform('u_focusEnabled',0)
       viewer.camera.cancelFlight()
       unlockOrbit()
       const height = heights.get(item.id) ?? (googleActive ? 205 : 0)
@@ -161,12 +188,49 @@ export default function EsriMap({properties,property,solar,onSelect,onFacility,o
       if (point && model) {
         const localPoint = Matrix4.multiplyByPoint(gltfToModel,Cartesian3.fromArray(point),new Cartesian3())
         Matrix4.multiplyByPoint(model.modelMatrix,localPoint,target)
+        const shader = floorShaders.get(item.id)?.shader
+        if (feature && shader) {
+          const rightPoint = Matrix4.multiplyByPoint(gltfToModel,Cartesian3.fromArray([point[0]+1,point[1],point[2]]),new Cartesian3())
+          const forwardPoint = Matrix4.multiplyByPoint(gltfToModel,Cartesian3.fromArray([point[0],point[1],point[2]+1]),new Cartesian3())
+          const rightWorld=Matrix4.multiplyByPoint(model.modelMatrix,rightPoint,new Cartesian3())
+          const forwardWorld=Matrix4.multiplyByPoint(model.modelMatrix,forwardPoint,new Cartesian3())
+          const right=Cartesian3.normalize(Cartesian3.subtract(rightWorld,target,new Cartesian3()),new Cartesian3())
+          const forward=Cartesian3.normalize(Cartesian3.subtract(forwardWorld,target,new Cartesian3()),new Cartesian3())
+          const surface=Cartesian3.fromDegrees(item.lng,item.lat)
+          const up=viewer.scene.globe.ellipsoid.geodeticSurfaceNormal(surface,new Cartesian3())
+          const radii=focusRadii ? Cartesian3.fromArray(focusRadii) :
+            feature==='parking' ? new Cartesian3(42,2.5,8) : new Cartesian3(5,3.5,5)
+          for(const [id,{shader:otherShader}] of floorShaders) otherShader.setUniform('u_focusEnabled',id===item.id?1:0)
+          shader.setUniform('u_focusPosition',target)
+          shader.setUniform('u_focusRight',right)
+          shader.setUniform('u_focusForward',forward)
+          shader.setUniform('u_up',up)
+          shader.setUniform('u_focusRadii',radii)
+          const pinPosition=Cartesian3.add(target,Cartesian3.multiplyByScalar(up,4,new Cartesian3()),new Cartesian3())
+          amenityPin=viewer.entities.add({
+            id:'amenity-focus',position:pinPosition,
+            billboard:{image:pinImage,width:28,height:38,verticalOrigin:VerticalOrigin.BOTTOM,disableDepthTestDistance:Infinity},
+            label:{
+              text:featureLabel ?? (feature==='entry'?'Ground-floor lobby':'Surface parking'),
+              font:'600 13px system-ui',showBackground:true,backgroundColor:ink,
+              verticalOrigin:VerticalOrigin.BOTTOM,pixelOffset:new Cartesian2(0,-39),
+              disableDepthTestDistance:Infinity
+            }
+          })
+          viewer.scene.requestRender()
+          pendingFeatureFocus=null
+        }
+      }
+      if(!feature && amenityPin) {
+        viewer.entities.remove(amenityPin)
+        amenityPin=null
+        for(const {shader} of floorShaders.values()) shader.setUniform('u_focusEnabled',0)
       }
       const closeup = Boolean(point && model)
       const offset = new HeadingPitchRange(
         CesiumMath.toRadians((item.cameraHeading ?? 250)+heading),
         CesiumMath.toRadians(pitch ?? (context ? -28 : -22)),
-        range ?? (closeup ? 95 : context ? (canvas.clientWidth<560 ? 335 : 275) : (canvas.clientWidth<560 ? 240 : 195))
+        range ?? (closeup ? 78 : context ? (canvas.clientWidth<560 ? 335 : 275) : (canvas.clientWidth<560 ? 175 : 145))
       )
       viewer.camera.flyToBoundingSphere(new BoundingSphere(target,closeup ? 8 : 43), {
         offset,
@@ -372,6 +436,11 @@ export default function EsriMap({properties,property,solar,onSelect,onFacility,o
       viewer.scene.primitives.add(model)
       models.set(item.id,model)
       viewer.scene.requestRender()
+      if(pendingFeatureFocus?.item.id===item.id) {
+        const {item:focusedItem,...focus}=pendingFeatureFocus
+        pendingFeatureFocus=null
+        flyTo(focusedItem,false,undefined,focus)
+      }
     }
 
     {
@@ -442,7 +511,23 @@ export default function EsriMap({properties,property,solar,onSelect,onFacility,o
       }
       const clipHeight = `${skyHeight}px`
       if (skyEffects.style.height!==clipHeight) skyEffects.style.height=clipHeight
-      skyEffects.hidden = skyHeight<100
+      skyEffects.hidden = skyHeight<100 || callbacks.current.solar.altitude>=nightSkyAltitude
+      const field=starField.current
+      if(field && skyHeight>=100) {
+        const ratio=Math.min(window.devicePixelRatio || 1,2)
+        const width=canvas.clientWidth
+        const height=skyHeight
+        const pixelWidth=Math.round(width*ratio)
+        const pixelHeight=Math.round(height*ratio)
+        if(field.width!==pixelWidth || field.height!==pixelHeight) {
+          field.width=pixelWidth
+          field.height=pixelHeight
+          field.style.width=`${width}px`
+          field.style.height=clipHeight
+          const context=field.getContext('2d')
+          context.setTransform(ratio,0,0,ratio,0,0)
+        }
+      }
     })
     viewer.scene.renderError.addEventListener(() => {if (alive) callbacks.current.onStatus('unavailable')})
     callbacks.current.onStatus('ready')
@@ -510,6 +595,59 @@ export default function EsriMap({properties,property,solar,onSelect,onFacility,o
     viewer.scene.requestRender()
   },[showNearby,photorealistic,property,radius,facilities,facility,hoveredFacility])
 
+  useEffect(()=>{
+    if(!nightSkyVisible) return
+    const field=starField.current
+    const context=field?.getContext('2d')
+    if(!field || !context) return
+    const motionReduced=reducedMotion()
+    let frame
+    let lastDraw=0
+    let stars=[]
+    let dimensions=''
+    function randomGenerator() {
+      let seed=0x5a17c9e3
+      return () => {
+        seed^=seed<<13
+        seed^=seed>>>17
+        seed^=seed<<5
+        return (seed>>>0)/4294967296
+      }
+    }
+    function draw(now) {
+      if(!motionReduced) frame=requestAnimationFrame(draw)
+      if(now-lastDraw<40) return
+      lastDraw=now
+      const ratio=Math.min(window.devicePixelRatio || 1,2)
+      const width=field.width/ratio
+      const height=field.height/ratio
+      if(!width || !height) return
+      const size=`${width}:${height}`
+      if(size!==dimensions) {
+        dimensions=size
+        const random=randomGenerator()
+        stars=Array.from({length:Math.floor(width*height/260)},()=>({
+          x:random()*width,y:random()*height,radius:.22+random()*.38,
+          speed:.25+random()*.6,drift:(random()-.5)*.12,
+          phase:random()*Math.PI*2,twinkle:.45+random()*.55
+        }))
+      }
+      const seconds=now/1000
+      context.clearRect(0,0,width,height)
+      for(const star of stars) {
+        const x=((star.x+seconds*star.speed)%width+width)%width
+        const y=((star.y+seconds*star.drift)%height+height)%height
+        const shimmer=.55+.45*Math.sin(seconds*star.twinkle+star.phase)
+        context.fillStyle=`rgba(226,237,255,${.35+shimmer*.5})`
+        context.beginPath()
+        context.arc(x,y,star.radius,0,2*Math.PI)
+        context.fill()
+      }
+    }
+    frame=requestAnimationFrame(draw)
+    return ()=>cancelAnimationFrame(frame)
+  },[nightSkyVisible])
+
   useEffect(() => {
     const current = state.current
     if (!current) return
@@ -522,17 +660,20 @@ export default function EsriMap({properties,property,solar,onSelect,onFacility,o
     const darkness = CesiumMath.clamp((-solar.altitude-.014)/.195,0,1)
     if (scene.skyAtmosphere) {
       scene.skyAtmosphere.show = darkness<1
-      scene.skyAtmosphere.brightnessShift = -.9*darkness
-      scene.skyAtmosphere.hueShift = -.012*atmosphere.twilight
+      scene.skyAtmosphere.brightnessShift = -.9*darkness+.9*atmosphere.dawn
+      scene.skyAtmosphere.hueShift = solar.evening ? -.012*atmosphere.twilight : .012*atmosphere.dawn
     }
-    if (scene.skyBox) scene.skyBox.show = darkness>.85
-    scene.backgroundColor = Color.fromCssColorString(darkness>.85 ? '#030917' : '#081e18')
+    if (scene.skyBox) scene.skyBox.show = nightSkyVisible
+    scene.backgroundColor = Color.fromCssColorString(nightSkyVisible ? '#030917' : atmosphere.dawn>.08 ? '#536a7b' : '#081e18')
     current.viewer.scene.requestRender()
-  },[solar,photorealistic])
+  },[solar,photorealistic,nightSkyVisible])
 
   return <div className="cesium-map-layout">
     <div className="photorealism" ref={host} onPointerLeave={showNearby ? ()=>onFacilityHover('') : undefined} aria-label="Property globe with interactive 3D buildings and neighbourhood markers"/>
-    <div className="map-shooting-stars" ref={shootingStars} hidden aria-hidden="true"/>
+    <div className="map-shooting-stars" ref={shootingStars} hidden aria-hidden="true">
+      <canvas ref={starField}/>
+      {Array.from({length:3},(_,index)=><span className="shooting-star" key={index}/>)}
+    </div>
     <div ref={credits} className="map-attribution" aria-label="Map attribution"/>
   </div>
 }

@@ -15,7 +15,7 @@ The default local URL is http://127.0.0.1:5173/. Vite serves the original Three 
 
 The portfolio opens with an Esri topographic street map and the available listings. Select a card or pin to fly to the front of the editable 3D building and open its property details. Drag on the globe or use the orbit arrows to view other sides. **Explore Building** keeps the model in its satellite surroundings. Selecting a floor highlights that level while the full building remains visible. Switch between **Map** and **Satellite** using the map toolbar. The default Esri services use Cesium’s ArcGIS MapServer imagery provider and require no browser key. Building locations use county address points, approximate headings, and a flat WGS84 ellipsoid ground surface.
 
-**Neighbourhood** shows filtering and facility details beside the same globe. A thin 24-hour slider starts before sunrise and continues through the following pre-dawn, with sunrise and sunset shortcuts. The selected date and location drive the model lighting, twilight sky, and floor interiors. The satellite view uses a blue or amber sky grade, while the starting topographic map retains its published colours.
+**Neighbourhood** shows filtering and facility details beside the same globe. A thin 24-hour slider starts before sunrise and continues through the following pre-dawn, with sunrise and sunset shortcuts. The selected date and location drive the model lighting, twilight sky, and floor interiors. Pre-dawn begins with a blue early-morning sky; small drifting stars and occasional shooting stars appear only in the night scene. The satellite view uses a blue or amber sky grade, while the starting topographic map retains its published colours.
 
 ## Source and verification
 
@@ -25,7 +25,9 @@ npm run model
 npm run build
 ```
 
-`public/data/properties.json` is loaded at runtime. To add a property, add its verified record and referenced assets, including a separate building-only overlay if the exterior model includes surroundings, and publish those static files. Client code changes are unnecessary. Coordinates use county address points. Exterior models have estimated headings and dimensions, and the walkable interior is a reusable conceptual office with no surveyed geometry.
+`public/data/properties.json` is loaded at runtime. The Properties navigation includes a locally rendered snapshot of the 13 listings visible on John Christenbury’s CBRE profile on December 5, 2026; the interface warns that availability and terms may have changed. Property listing cards and details stay in this app. Only Three Resource Square and Harris Corners Three currently have map models; Harris amenity pins are explicitly approximate because no surveyed interior positions are available.
+
+To add a modeled property, add its verified record and referenced assets, including a separate building-only overlay if the exterior model includes surroundings, and publish those static files. Client code changes are unnecessary. Coordinates use county address points. Exterior models have estimated headings and dimensions, and the walkable interior is a reusable conceptual office with no surveyed geometry.
 
 - [Executive research](research/john-christenbury.md)
 - [Property inventory](research/property-inventory.md)

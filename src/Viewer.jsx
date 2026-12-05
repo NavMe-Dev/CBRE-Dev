@@ -30,6 +30,11 @@ class ViewerBoundary extends Component {
 function Building({floor, focus, choose, modelPath, hotspots}) {
   const {scene} = useGLTF(modelPath)
   const invalidate = useThree(state=>state.invalidate)
+  const focusedSpot=hotspots.find(item=>item.id===focus)
+  const focusBounds=focusedSpot && new Box3().setFromCenterAndSize(
+    new Vector3(...focusedSpot.position),
+    new Vector3(...(focusedSpot.radii ?? [4,2.5,2.5])).multiplyScalar(2)
+  )
   const [model] = useState(() => {
     const copy = scene.clone(true)
     copy.traverse(node => {
@@ -53,20 +58,21 @@ function Building({floor, focus, choose, modelPath, hotspots}) {
       const material = node.material
       const name = node.parent?.name ?? ''
       const selected = floorMeshes.has(node)
+      const focused = Boolean(focusBounds?.intersectsBox(new Box3().setFromObject(node)))
       const hotspot = (focus === 'entry' && name.startsWith('Entrance_')) ||
-        (focus === 'parking' && name === 'Parking' && material.name === 'stripes')
+        (focus === 'parking' && name === 'Parking' && material.name === 'stripes') || focused
       material.color.copy(material.userData.baseColor)
       if (selected) material.color.lerp(floorAccent,.58)
-      material.emissive.set(selected ? floorAccent : hotspot ? '#77b87e' : '#000')
-      material.emissiveIntensity = selected ? .26 : hotspot ? .75 : 0
+      material.emissive.set(selected ? floorAccent : hotspot ? '#e5a65f' : '#000')
+      material.emissiveIntensity = selected ? .26 : hotspot ? .28 : 0
     })
     invalidate()
-  }, [model, floor, focus, invalidate])
+  }, [model, floor, focus, focusBounds, invalidate])
 
   return <>
     <primitive object={model} />
     {floor === 0 && hotspots.map(spot => <mesh key={spot.id} position={[...spot.position]} onClick={event => { event.stopPropagation(); choose(spot.id) }}>
-      <sphereGeometry args={[.82, 18, 12]} /><meshBasicMaterial color={focus === spot.id ? '#d8edb9' : '#006952'} />
+      <sphereGeometry args={[.34, 18, 12]} /><meshBasicMaterial color={focus === spot.id ? '#ffd393' : '#b97932'} />
     </mesh>)}
   </>
 }
@@ -142,7 +148,13 @@ export default function Viewer({focus,onFocus,property,viewerBack,viewRequest=0}
   const {solar,...timeControls} = useSolarTimeline(property)
   const siteView = mapStatus!=='unavailable'
   const original = property.id==='three-resource-square'
-  const hotspots = original ? spots : noSpots
+  const hotspots = property.amenityTargets
+    ? Object.entries(property.amenityTargets).map(([id,target])=>({
+      id,title:target.label.replace(/ · approximate$/,''),
+      body:target.approximate?'Approximate amenity location shown on the exterior model.':'',
+      position:target.point,radii:target.radii,camera:[target.point[0]+34,target.point[1]+24,target.point[2]+38]
+    }))
+    : original ? spots : noSpots
   const modelPath = property.exterior
   const exteriorButton = useRef(null)
   const needsExteriorFocus = useRef(false)
@@ -188,7 +200,9 @@ export default function Viewer({focus,onFocus,property,viewerBack,viewRequest=0}
     if (interior || !controller.current || mapStatus!=='ready') return
     const requested = handledViewRequest.current!==viewRequest
     handledViewRequest.current = viewRequest
-    if (requested || (spot && mapModelReady)) controller.current.flyTo(property,false,undefined,{point:spot?.position})
+    if (requested || (spot && mapModelReady)) controller.current.flyTo(property,false,undefined,{
+      point:spot?.position,feature:spot?.id,featureLabel:spot?.title,focusRadii:spot?.radii
+    })
   },[interior,spot,mapStatus,mapModelReady,property,viewRequest])
   function showInterior() {
     onFocus('')
@@ -250,6 +264,11 @@ export default function Viewer({focus,onFocus,property,viewerBack,viewRequest=0}
       </div>
       <p className="viewer-interior-note">Conceptual interior · illustrative layout and furnishings</p>
     </section> : <>
+      <div className="viewer-floor-bar">
+        <div className="viewer-label"><Building2 size={19}/> Building levels</div>
+        <div className="pills" aria-label="Select building floor">{Array.from({length:property.floorCount+1},(_,index)=>index).map(value => <button key={value} aria-pressed={activeFloor === value} onClick={() => {onFocus('');setFloor(value)}}>{value ? `Floor ${value}` : 'All floors'}</button>)}</div>
+        {hotspots.length>0 && <div className="viewer-hotspots pills" aria-label="Property amenities">{hotspots.map(item => <button key={item.id} aria-pressed={item.id === focus} onClick={() => onFocus(item.id === focus ? '' : item.id)}>{item.title}</button>)}</div>}
+      </div>
       <div className={`viewer-stage ${siteView ? 'viewer-site-stage' : ''}`}>
         {siteView ? <>
           <Suspense fallback={<LoadIndicator/>}>
@@ -281,11 +300,6 @@ export default function Viewer({focus,onFocus,property,viewerBack,viewRequest=0}
         <div className="viewer-help">Drag to rotate · Pinch or scroll to zoom · Two-finger drag or right-drag to pan</div></>}
       </div>
       <div className="viewer-footer">
-        <div className="viewer-panel">
-          <div className="viewer-label"><Building2 size={19}/> Building levels</div>
-          <div className="pills" aria-label="Select building floor">{Array.from({length:property.floorCount+1},(_,index)=>index).map(value => <button key={value} aria-pressed={activeFloor === value} onClick={() => {onFocus('');setFloor(value)}}>{value ? `Floor ${value}` : 'All floors'}</button>)}</div>
-          {hotspots.length>0 && <div className="viewer-hotspots pills" aria-label="Building hotspots">{hotspots.map(item => <button key={item.id} aria-pressed={item.id === focus} onClick={() => onFocus(item.id === focus ? '' : item.id)}>{item.title}</button>)}</div>}
-        </div>
         <div className="viewer-detail" aria-live="polite">
           <strong>{spot?.title ?? (activeFloor ? `Floor ${activeFloor} · highlighted` : 'Reference-based exterior')}</strong>
           <p>{spot?.body ?? (original && activeFloor === 1 ? 'The official listing describes lobby exposure on the ground floor. The archived brochure shows selected suite layouts.' : activeFloor ? 'The highlighted floor is shown in context with the rest of the building.' : original ? 'Select a level or an exterior hotspot to inspect the property.' : 'Select a level to highlight it.')}</p>

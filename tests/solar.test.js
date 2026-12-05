@@ -68,3 +68,17 @@ test('the timeline runs from pre-dawn through the following pre-dawn', () => {
   assert.equal(wrapMinute(start+1440),start)
   assert.equal(wrapMinute(sunset-start),sunset-start)
 })
+
+test('the 6:22 a.m. starting scene reads as dawn without night stars', () => {
+  const date='2026-12-05'
+  const {sunrise}=dayEvents(date,charlotte)
+  const start=timelineStart({sunrise})
+  const earlyMorning=solarTime(date,start,charlotte)
+  const dawn=atmosphereFor(earlyMorning)
+  const night=solarTime(date,60,charlotte)
+
+  assert.equal(start,382)
+  assert(dawn.dawn>.08)
+  assert(earlyMorning.altitude>=-.21)
+  assert(night.altitude<-.21)
+})

@@ -2,7 +2,7 @@
 export const width = 68
 export const depth = 39
 export const wallHeight = 3.15
-export const arrival = {x:0,z:16,yaw:0,pitch:0}
+export const arrival = {x:0,z:13,yaw:0,pitch:0}
 export const walls = []
 export const furniture = []
 
@@ -47,7 +47,7 @@ furniture.push(['island',0,-11.7,1])
 export const perimeter = [[-34,-18],[-19,-18],[-19,-19.5],[19,-19.5],[19,-18],[34,-18],[34,18],[19,18],[19,19.5],[-19,19.5],[-19,18],[-34,18]]
 
 export const rooms = [
-  {id:'arrival',label:'South arrival',x:0,z:16,yaw:0,detail:'Glazed arrival between meeting rooms, looking into the central aisle.',bounds:[0,15.5,2.8,7]},
+  {id:'arrival',label:'South arrival',x:0,z:13,yaw:0,detail:'Glazed arrival between meeting rooms, looking into the central aisle.',bounds:[0,15.5,2.8,7]},
   {id:'core',label:'Central spine',x:0,z:0,yaw:0,detail:'The central passage runs between the two service cores.',bounds:[0,0,4.9,9]},
   {id:'west',label:'West workstations',x:-21,z:5.9,yaw:1.2,detail:'Open office bench seating beyond the west service core.',bounds:[-26,0,14,25]},
   {id:'east',label:'East workstations',x:21,z:5.9,yaw:-1.2,detail:'Open office bench seating beyond the east service core.',bounds:[26,0,14,25]},

@@ -158,8 +158,8 @@ const topicDescriptions = {
   'Global Office Rent Tracker':'Office rent comparisons depend on what is included. Compare quoted rent, incentives, and operating expenses on the same basis.',
   'Latest Insights':'Use local property facts and neighbourhood context when assessing an office location.',
   'The Weekly Take':'Discussion topics include how financing, workplace decisions, and changing occupier demand affect commercial real estate.',
-  'Properties for Lease':'Explore the two Charlotte office properties and use each property’s enquiry section to ask about current availability.',
-  'Properties for Sale':'The portfolio shows two Charlotte office buildings. Sale availability is not published in this explorer.',
+  'Properties for Lease':'Browse 13 locally captured listings associated with John Christenbury; availability and terms may have changed.',
+  'Properties for Sale':'Browse locally captured sale listing details. Availability and terms may have changed since capture.',
   'Investment Properties for Sale':'Use the property facts and location views for initial research. Current investment sale inventory is not listed here.',
   'Find a Broker in the United States':'The Charlotte portfolio features John Christenbury, whose work focuses on tenant representation.',
   'Find a CBRE Employee':'This explorer features John Christenbury. The home page includes his professional introduction.',
@@ -204,7 +204,7 @@ function ResourceItem({label,onSelect}) {
   return <button type="button" onClick={()=>onSelect(label)}>{label}<ChevronRight size={15} aria-hidden="true"/></button>
 }
 
-export default function SiteNavigation({onHome,onBack,onExplore,properties=[],credit=false}) {
+export default function SiteNavigation({onHome,onBack,onExplore,properties=[],listings=[],listingSnapshot='',credit=false}) {
   const [active,setActive] = useState(null)
   const [query,setQuery] = useState('')
   const [topic,setTopic] = useState('')
@@ -316,7 +316,7 @@ export default function SiteNavigation({onHome,onBack,onExplore,properties=[],cr
           <h1 id={`${panelId}-destination`} tabIndex={-1}>{topic}</h1>
           {topicDescription && <p>{topicDescription}</p>}
         </header>
-        <NavigationFeatures key={topic} {...{topic,properties}} section={topicSection?.title} onExplore={browseProperties} onTopic={selectTopic}/>
+        <NavigationFeatures key={topic} {...{topic,properties,listings,listingSnapshot}} section={topicSection?.title} onExplore={browseProperties} onTopic={selectTopic}/>
         {topicSection?.title===topic && <div className="destination-related">
           {topicSection.groups.map(([heading,items])=><section key={heading} className="site-navigation-group"><h2>{heading}</h2>
             <ul>{items.map(item=><li key={item}><ResourceItem label={item} onSelect={selectTopic}/></li>)}</ul>

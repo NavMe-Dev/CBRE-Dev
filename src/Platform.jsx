@@ -57,14 +57,14 @@ function Details({property,exploreBuilding,expanded,inside,level,onLevel,onEnter
   return <section className="selected-property overlay-panel" aria-label="Selected property">
     <div className="selected-area"><MapPin size={15}/>{property.area}</div>
     <h2>{property.name}</h2>
-    {expanded && (inside ? <button className="platform-secondary building-exterior-button" onClick={onExterior}><Building2 size={17}/> Back to Exterior</button> :
-      <BuildingFloors inline {...{property,level,onLevel,onEnter}}/>)}
+    {expanded && inside && <button className="platform-secondary building-exterior-button" onClick={onExterior}><Building2 size={17}/> Back to Exterior</button>}
     {property.photo && <img className="property-panel-photo" src={property.photo} alt={property.name} loading="lazy"/>}
     <p>{property.address}</p>
     <dl><div><dt>Property type</dt><dd>{property.type}</dd></div>
       <div><dt>Stories</dt><dd>{property.floorCount}</dd></div>
       {property.size && <div><dt>Building area</dt><dd>{property.size}</dd></div>}
       <div><dt>Year built</dt><dd>{property.built}</dd></div></dl>
+    <div className="interior-availability"><span>Interior tours</span><strong>Coming soon</strong></div>
     {property.exterior && !expanded && <div className="property-actions">
       <button className="platform-secondary" onClick={exploreBuilding}><Building2 size={17}/> Explore Building</button>
     </div>}
@@ -134,6 +134,7 @@ function Explorer({data,back,onMapReady,initialPropertyId}) {
   const [mapAttempt,retryMap] = useState(0)
   const [details,setDetails] = useState(false)
   const [search,setSearch] = useState('')
+  const [portfolioFilter,setPortfolioFilter] = useState('all')
   const [radius,setRadius] = useState(defaultNeighbourhoodRadius)
   const [category,setCategory] = useState('')
   const [facilityId,setFacilityId] = useState('')
@@ -237,7 +238,11 @@ function Explorer({data,back,onMapReady,initialPropertyId}) {
     chooseProperty(id)
   },[mapStatus])
 
-  const matches = data.properties.filter(item=>`${item.name} ${item.address} ${item.area}`.toLowerCase().includes(search.toLowerCase().trim()))
+  const hotPropertyNames = new Set(['The Live Oak Building','8845 Red Oak Boulevard','Three Resource Square'])
+  const matches = (data.listings ?? data.properties).filter(item=>{
+    const matchesSearch=`${item.name} ${item.address} ${item.area ?? ''}`.toLowerCase().includes(search.toLowerCase().trim())
+    return matchesSearch && (portfolioFilter==='all' || portfolioFilter==='hot' && hotPropertyNames.has(item.name) || portfolioFilter==='office' && item.propertyType==='Office')
+  })
   function openNeighbourhood() {
     if (neighbourhood) {goBack(); return}
     rememberView()
@@ -399,19 +404,36 @@ function Explorer({data,back,onMapReady,initialPropertyId}) {
       {details ? <>
         <div className="mobile-property-actions">
           {property.exterior && <button className="platform-primary" onClick={exploreBuilding}>Explore Property</button>}
-          {property.interiorModel && <>
-            <button className="platform-secondary" onClick={()=>openTour('walk')}>View 3D Walkthrough</button>
-            <button className="platform-secondary" onClick={()=>openTour('plan')}>View Floor Plans</button>
-          </>}
+          <button className="platform-secondary" disabled><Building2 size={16}/> Interior view — Coming soon</button>
           <button className="platform-secondary" onClick={viewPropertyDetails}>Property Details</button>
         </div>
         <Details {...{property,exploreBuilding,inside,level}} expanded={propertyPage} onLevel={setLevel} onEnter={()=>enterInterior()} onExterior={()=>setInside(false)}/>
       </> : <>
-          <label className="portfolio-search"><Search size={16}/><input type="search" placeholder="Search by property or address" aria-label="Search properties" value={search} onChange={event=>setSearch(event.target.value)}/></label>
-          <ul className="portfolio-cards">{matches.map(item=><li key={item.id}><button onClick={()=>chooseProperty(item.id)}>
-            {item.photo && <img src={item.photo} alt="" loading="lazy"/>}
-            <span><small>{item.type}</small><strong>{item.name}</strong><span>{item.address}</span><small>{item.floorCount} floors{item.size && ` · ${item.size}`}</small></span>
-          </button></li>)}</ul>
+          <label className="portfolio-search"><Search size={16}/><input type="search" placeholder="Search property or address" aria-label="Search properties" value={search} onChange={event=>setSearch(event.target.value)}/></label>
+          <div className="portfolio-quick-filters" aria-label="Property filters">
+            <button aria-pressed={portfolioFilter==='all'} onClick={()=>setPortfolioFilter('all')}>All 13</button>
+            <button aria-pressed={portfolioFilter==='hot'} onClick={()=>setPortfolioFilter('hot')}>Hot properties</button>
+            <button aria-pressed={portfolioFilter==='office'} onClick={()=>setPortfolioFilter('office')}>Office</button>
+          </div>
+          <div className="portfolio-results-meta"><strong>{matches.length} properties</strong><span>Exterior portfolio</span></div>
+          <ul className="portfolio-cards">{matches.map(item=>{
+            const propertyModel=data.properties.find(property=>property.id===item.propertyId)
+            const photo=propertyModel?.photo
+            const isHot=['The Live Oak Building','8845 Red Oak Boulevard','Three Resource Square'].includes(item.name)
+            return <li key={item.id} className="portfolio-property-card">
+              {photo && <img src={photo} alt="" loading="lazy"/>}
+              <div className="portfolio-property-content">
+                <div className="portfolio-property-status"><span>{item.propertyType ?? item.type}</span>{isHot && <b>Hot</b>}</div>
+                <strong>{item.name}</strong>
+                <p>{item.address}</p>
+                {item.space && <small>{item.space}</small>}
+                <div className="portfolio-property-actions">
+                  {item.propertyId ? <button type="button" className="platform-primary" onClick={()=>chooseProperty(item.propertyId)}>Exterior view</button> : <button type="button" className="platform-secondary" disabled>Exterior view soon</button>}
+                  <span>Interior <b>Coming soon</b></span>
+                </div>
+              </div>
+            </li>
+          })}</ul>
           {!matches.length && <p className="facility-empty">No matching properties.</p>}
         </>}
       </div>

@@ -1,17 +1,18 @@
-import {useMemo,useState} from 'react'
+import {useEffect,useMemo,useState} from 'react'
 import {dayEvents,localDate,solarTime,timelineStart,wrapMinute} from './solar'
 import {atmosphereFor} from './three/atmosphere'
 
 const maxMinute = 1440
 
 export function useSolarTimeline(property) {
-  const [elapsed,setElapsed] = useState(0)
   const [date] = useState(() => {
     const {year,month,day}=localDate(property.timezone)
     return `${year}-${month}-${day}`
   })
   const sunEvents = useMemo(()=>dayEvents(date,property),[date,property])
   const start = timelineStart(sunEvents)
+  const [elapsed,setElapsed] = useState(() => wrapMinute(14*60+23-start))
+  useEffect(() => setElapsed(wrapMinute(14*60+23-start)),[property.id,date,start])
   const minute = wrapMinute(start+elapsed)
   const solar = useMemo(()=>solarTime(date,start+elapsed,property),[date,start,elapsed,property])
   return {solar,elapsed,setElapsed,minute,...sunEvents}

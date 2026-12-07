@@ -1,39 +1,8 @@
 import {useEffect,useId,useRef,useState} from 'react'
-import {ArrowLeft,ChevronDown,ChevronRight,Globe2,Menu,Search,X} from 'lucide-react'
+import {ArrowLeft,ChevronDown,ChevronRight,X} from 'lucide-react'
 import NavigationFeatures from './NavigationFeatures'
 
 const sections = [
-  {
-    title:'Services',
-    summary:'Real estate advisory, leasing, design and operations for owners and occupiers.',
-    groups:[
-      ['Needs',[
-        'Invest, Finance & Value',
-        'Plan, Lease & Occupy',
-        'Design & Build',
-        'Manage Properties & Portfolios',
-        'Transform Business Outcomes',
-        'Energy & Sustainability',
-        'View All Services',
-      ]],
-      ['Property Types',[
-        'Office',
-        'Retail',
-        'Industrial',
-        'Multifamily',
-        'Hotels',
-        'See All Property Types',
-      ]],
-      ['Industries',[
-        'Data Center',
-        'Life Sciences',
-        'Banking & Financial Services',
-        'Tech, Media & Telecommunications',
-        'Healthcare',
-        'See All Industries',
-      ]],
-    ],
-  },
   {
     title:'Insights & Research',
     summary:'Commercial real estate research, market trends and analysis.',
@@ -51,15 +20,26 @@ const sections = [
   },
   {
     title:'Properties',
-    summary:'Browse commercial properties for lease and sale, or explore the Charlotte portfolio.',
+    summary:'13 properties associated with John Christenbury.',
     groups:[
-      ['For Lease',[
-        'Properties for Lease',
-        'Charlotte Property Explorer',
+      ['John Christenbury — 1–5',[
+        'The Live Oak Building',
+        'NorthPark VII',
+        'Towers at South Park',
+        '2645 Silver Crescent Drive',
+        '2001 W Morehead St',
       ]],
-      ['For Sale',[
-        'Properties for Sale',
-        'Investment Properties for Sale',
+      ['John Christenbury — 6–9',[
+        '128 S. Tryon Street',
+        '8845 Red Oak Boulevard',
+        'Camp North End',
+        '300 South Tryon Street · Suite 144451',
+      ]],
+      ['John Christenbury — 10–13',[
+        '300 South Tryon Street · Suite 144452',
+        'Three Resource Square',
+        '550 South Caldwell Street',
+        'Fort Mill on Campus',
       ]],
     ],
   },
@@ -105,26 +85,6 @@ const sections = [
         'Meet Our Leaders',
         'Our Culture',
         'What We Do',
-      ]],
-    ],
-  },
-  {
-    title:'About Us',
-    summary:'Learn about the company, its leadership and its approach to commercial real estate.',
-    groups:[
-      ['Company',[
-        'Global Executive Leadership',
-        'Board of Directors',
-        'Newsroom',
-      ]],
-      ['Business',[
-        'Corporate Responsibility',
-        'Investor Relations',
-        'Data & Technology',
-      ]],
-      ['Culture & Partners',[
-        'Culture & History',
-        'Supply Chain',
       ]],
     ],
   },
@@ -284,20 +244,21 @@ export default function SiteNavigation({onHome,onBack,onExplore,properties=[],li
     <div className="site-navigation-identity">
       {onBack && <button className="site-navigation-back" type="button" title="Back" aria-label="Back" onClick={onBack}><ArrowLeft size={19}/></button>}
       <a className="site-navigation-brand" href="/" onClick={onHome ? event=>{event.preventDefault();onHome()} : undefined}>
-        <img src="/images/cbre.svg" alt="CBRE"/><span>Property Explorer</span>
+        <span>Property Portfolio</span>
       </a>
     </div>
     {credit && <span className="site-navigation-credit">Presented by MetaDigi Labs Inc.</span>}
     <nav id={`${panelId}-links`} data-open={menu && active===null} className="site-navigation-links" aria-label="Main navigation">
-      {sections.map(({title},index)=><button key={title} aria-expanded={active===index}
-        aria-controls={active===index ? panelId : undefined} onClick={event=>toggle(event,index)}>
-        {title}<ChevronDown size={13} aria-hidden="true"/>
-      </button>)}
+      {sections.filter(({title})=>title==='Properties').slice(0,1).map(({title})=>{
+        const index=sections.findIndex(section=>section.title==='Properties')
+        return <button key={title} aria-expanded={active===index}
+          aria-controls={active===index ? panelId : undefined} onClick={event=>toggle(event,index)}>
+          {title}<ChevronDown size={13} aria-hidden="true"/>
+        </button>
+      })}
     </nav>
     <div className="site-navigation-tools">
-      <button ref={menuButton} type="button" className="site-navigation-menu" aria-label={menu ? 'Close menu' : 'Open menu'} aria-expanded={menu} aria-controls={`${panelId}-links`} onClick={()=>{setMenu(!menu);setActive(null)}}>{menu ? <X size={21}/> : <Menu size={21}/>}</button>
-      <button aria-label="Country or region" aria-expanded={active==='region'} aria-controls={active==='region' ? panelId : undefined} onClick={event=>toggle(event,'region')}><Globe2 size={17}/> US</button>
-      <button aria-label="Search navigation" aria-expanded={active==='search'} aria-controls={active==='search' ? panelId : undefined} onClick={event=>toggle(event,'search')}><Search size={19}/></button>
+      <button aria-label="United States" aria-expanded={active==='region'} aria-controls={active==='region' ? panelId : undefined} onClick={event=>toggle(event,'region')}><span aria-hidden="true">🇺🇸</span> US</button>
     </div>
     {active!==null && !topic && <section id={panelId} ref={panelRef} tabIndex={-1} className="site-navigation-dropdown" aria-label={panel?.title ?? 'Search navigation'}>
       <button className="site-navigation-close" aria-label="Close navigation" onClick={close}><X size={19}/></button>

@@ -337,6 +337,24 @@ export default function EsriMap({properties,property,solar,onSelect,onFacility,o
     }
 
     function neighbourhoodView(item,radius) {
+      if (radius>=20) {
+        ++flight
+        unlockOrbit()
+        const points=[[item.lng,item.lat],...callbacks.current.facilities.map(facility=>[facility.lng,facility.lat])]
+        const lons=points.map(point=>point[0])
+        const lats=points.map(point=>point[1])
+        const west=Math.min(...lons)-.045
+        const east=Math.max(...lons)+.045
+        const south=Math.min(...lats)-.035
+        const north=Math.max(...lats)+.035
+        viewer.camera.cancelFlight()
+        viewer.camera.flyTo({
+          destination:Rectangle.fromDegrees(west,south,east,north),
+          duration:reducedMotion()?0:1.15
+        })
+        viewer.scene.requestRender()
+        return
+      }
       if (callbacks.current.selected===item.id && item.overlay) {
         const nearest = callbacks.current.facilities[0]
         const heading = nearest ? CesiumMath.toDegrees(Math.atan2(

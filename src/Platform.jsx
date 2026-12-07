@@ -222,7 +222,7 @@ function Explorer({data,back,onMapReady,initialPropertyId}) {
     setDetails(true)
     setNeighbourhood(false)
     setHoveredFacility('')
-    if (basemap==='street') changeBasemap('satellite')
+    changeBasemap('satellite')
     controller.current?.flyTo(next,true,undefined,{pitch:-13,orbit:true})
   }
 
@@ -238,6 +238,7 @@ function Explorer({data,back,onMapReady,initialPropertyId}) {
     if (neighbourhood) {goBack(); return}
     rememberView()
     setNeighbourhood(true)
+    changeBasemap('satellite')
     setNearbyCollapsed(false)
     setRadius(defaultNeighbourhoodRadius)
     setCategory('')
@@ -260,7 +261,6 @@ function Explorer({data,back,onMapReady,initialPropertyId}) {
     setSheetCollapsed(true)
     controller.current?.flyTo(property,false,undefined,{range:140,pitch:-18})
     sidebar.current?.scrollTo({top:0,behavior:'instant'})
-    if (basemap==='street') changeBasemap('satellite')
   }
   function enterInterior(view='walk') {
     setInteriorView(view)

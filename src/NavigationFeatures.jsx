@@ -68,8 +68,8 @@ function BrokerFinder({initialName='',onExplore}) {
   </section>
 }
 
-function PropertyFinder({properties,listings=[],listingSnapshot,onExplore,initialSale}) {
-  const [query,setQuery]=useState('')
+function PropertyFinder({properties,listings=[],listingSnapshot,onExplore,initialSale,initialName=''}) {
+  const [query,setQuery]=useState(initialName)
   const [type,setType]=useState('')
   const [transaction,setTransaction]=useState(initialSale ? 'sale' : '')
   const [sort,setSort]=useState('name')
@@ -167,7 +167,7 @@ export default function NavigationFeatures({topic,section,properties,listings,li
   if (topic==='Charlotte Office' || topic==='Find a CBRE Office in the United States') return <OfficeDirectory/>
   if (section==='People & Offices') return <BrokerFinder initialName={topic} onExplore={onExplore}/>
   if (section==='Properties' || topic==='Office' || topic==='See All Property Types' || topic==='United States') {
-    return <PropertyFinder {...{properties,listings,listingSnapshot}} initialSale={/for sale/i.test(topic)} onExplore={onExplore}/>
+    return <PropertyFinder {...{properties,listings,listingSnapshot}} initialName={section==='Properties'?topic:''} initialSale={/for sale/i.test(topic)} onExplore={onExplore}/>
   }
   if (section==='Insights & Research') return <PropertyComparison properties={properties} onExplore={onExplore}/>
   if (section==='Careers') return <CareerFinder/>

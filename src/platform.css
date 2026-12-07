@@ -443,9 +443,8 @@
   color:#003f35;background:#f5f8f3;border-bottom:1px solid #c8dbcc;
 }
 .executive-intro>.site-navigation{position:absolute;inset:0 0 auto}
-.site-navigation-brand{display:inline-flex;align-items:center;gap:.65rem;white-space:nowrap;font-size:.78rem;font-weight:700}
-.site-navigation-brand img{width:68px}
-.site-navigation-brand span{border-left:1px solid #bfd1c4;padding-left:.65rem}
+.site-navigation-brand{display:inline-flex;align-items:center;white-space:nowrap;font-size:.9rem;font-weight:800}
+.site-navigation-brand span{padding:0}
 .site-navigation-credit{position:absolute;top:calc(100% + 12px);right:clamp(.85rem,3vw,2.4rem);color:#e6eee5;font-size:.79rem}
 .site-navigation-links,.site-navigation-tools{display:flex;align-items:center;gap:.3rem}
 .site-navigation-links{justify-self:end;min-width:0;max-width:100%;overflow-x:auto;scrollbar-width:thin}

@@ -15,8 +15,8 @@ globalThis.FileReader = class {
 
 const scene = new Scene()
 const materials = Object.fromEntries(Object.entries({
-  stone: ['#b4aca0', .83, 0], stoneLight: ['#c7c0b2', .85, 0],
-  roof: ['#706d64', .85, 0], metal: ['#afb7b4', .32, .5],
+  stone: ['#9f9a91', .78, 0], stoneLight: ['#bbb5a8', .82, 0], stoneDark: ['#7f7d76', .82, 0],
+  roof: ['#65685f', .76, 0], metal: ['#9da8a7', .28, .38],
   glass: ['#3c6a81', .16, .68], glassLight: ['#59879b', .2, .56],
   glassShade: ['#244755', .22, .49], bronze: ['#695b53', .45, .31],
   road: ['#666964', .94, 0], stripes: ['#e1dbc1', .9, 0],
@@ -70,6 +70,7 @@ for (let index = 0; index < levels; index++) {
   const facade = makeGroup(`Facade_${index + 1}`, floor)
   const windows = makeGroup(`Windows_${index + 1}`, floor)
   const y = rise / 2
+  box(facade, 'stoneDark', 0, y, -13.82, 57.4, rise+.04, .12)
   box(floor, 'stone', 0, .2, 0, 57.4, .4, 27)
   for (const center of wingCenters) {
     box(facade, 'stone', center, y, 0, 15, rise, 26.8)
@@ -91,6 +92,8 @@ for (let index = 0; index < levels; index++) {
   }
 
   box(facade, 'stone', 0, y, -1.07, 28.5, rise, 24.15)
+  box(facade, 'stoneLight', -28.72, y, 0, .20, rise+.12, 27.2)
+  box(facade, 'stoneLight', 28.72, y, 0, .20, rise+.12, 27.2)
   const upper = index > 1
   if (!upper) box(facade, 'stoneLight', 0, y, 12.85, 28.6, rise, 1.05)
   for (let bay = 0; bay < 18; bay++) {
@@ -124,6 +127,12 @@ box(roof, 'roof', 0, 14.69, 0, 57.72, .2, 27.2)
 for (const x of wingCenters) box(roof, 'stoneLight', x, 14.85, 0, 15.2, .55, 27.2)
 for (const z of [-13.52,13.52]) box(roof, 'metal', 0, 14.9, z, 28.7, .52, .27)
 box(roof, 'stone', -2.8, 15.05, -4, 15.6, .6, 8.4)
+box(roof, 'stoneDark', -20.2, 15.02, 0, 4.8, .82, 19.6)
+box(roof, 'stoneDark', 20.2, 15.02, 0, 4.8, .82, 19.6)
+for (const [x,z] of [[-9,8],[-5,8],[9,-7],[15,-7],[24,5],[-24,5]]) {
+  box(roof, 'roof', x,15.42,z,3.8,.62,2.2)
+  box(roof, 'metal', x,15.75,z,3.55,.08,1.95)
+}
 batch(roof)
 
 const landscape = makeGroup('Landscaping')
@@ -147,6 +156,7 @@ box(parking, 'road', 0, -.09, 25, 83, .12, 15)
 box(parking, 'road', -36.25, -.09, 1, 7.4, .12, 40)
 box(parking, 'walks', 0, -.01, 17.9, 69, .15, 1.3)
 box(parking, 'walks', 5.7, -.01, 16.3, 4.5, .18, 4.4)
+for (const x of [-18,-7.5,16,27]) box(parking, 'lawnLight', x,.08,22.8,7.2,.16,2.3)
 for (let x = -36; x < 37; x += 2.6) {
   for (const z of [20.2,30.35]) box(parking, 'stripes', x, -.021, z, .075, .024, 4.05)
 }

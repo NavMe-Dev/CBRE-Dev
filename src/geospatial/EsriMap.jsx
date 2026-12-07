@@ -479,7 +479,7 @@ export default function EsriMap({properties,property,solar,onSelect,onFacility,o
       if(googleKey && photorealistic) {
         try {
           const tiles=await createGooglePhotorealistic3DTileset({key:googleKey,onlyUsingWithGoogleGeocoder:true},{
-            maximumScreenSpaceError:touch ? 27 : 18,
+            maximumScreenSpaceError:touch ? 18 : 10,
             cacheBytes:256*1024*1024,maximumCacheOverflowBytes:96*1024*1024
           })
           if(!alive){tiles.destroy();return}

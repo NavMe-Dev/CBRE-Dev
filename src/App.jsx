@@ -129,6 +129,6 @@ export default function App({embedded=false,onInspect,viewerBack,property=origin
       </div>{property.photo && <img src={original ? "/images/property.jpg" : property.photo} alt={`${property.name} exterior`} loading="lazy"/>}</div></section>}
       <Enquiry {...{property,original}}/>
     </main>
-    <footer><div className="shell footer-inner"><div><strong>{property.name}</strong><span>Independent property demonstration</span></div><span>Powered by <strong>MetaDigi Labs</strong></span></div></footer>
+    <footer><div className="shell footer-inner"><div><strong>{property.name}</strong><span>Independent property demonstration</span></div><span>Powered by <strong>MetaDigi Labs Inc.</strong></span></div></footer>
   </>
 }

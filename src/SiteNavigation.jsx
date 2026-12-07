@@ -280,7 +280,7 @@ export default function SiteNavigation({onHome,onBack,onExplore,properties=[],li
         <img src="/images/cbre.svg" alt="CBRE"/><span>Property Explorer</span>
       </a>
     </div>
-    {credit && <span className="site-navigation-credit">Presented by MetaDigi Labs</span>}
+    {credit && <span className="site-navigation-credit">Presented by MetaDigi Labs Inc.</span>}
     <nav className="site-navigation-links" aria-label="Main navigation">
       {sections.map(({title},index)=><button key={title} aria-expanded={active===index}
         aria-controls={active===index ? panelId : undefined} onClick={event=>toggle(event,index)}>

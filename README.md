@@ -1,6 +1,6 @@
 # CBRE Immersive Property Explorer
 
-A MetaDigi Labs Inc. demonstration of two Charlotte office properties. The executive introduction links to John Christenbury’s verified CBRE profile. The explorer uses JavaScript, React, Vite, Tailwind CSS, CesiumJS, React Three Fiber, Three.js, Drei, GSAP and SunCalc.
+A MetaDigi Labs demonstration of two Charlotte office properties. The executive introduction links to John Christenbury’s verified CBRE profile. The explorer uses JavaScript, React, Vite, Tailwind CSS, CesiumJS, React Three Fiber, Three.js, Drei, GSAP and SunCalc.
 
 ## Run locally
 

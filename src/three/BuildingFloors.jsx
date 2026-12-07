@@ -1,5 +1,5 @@
 export default function BuildingFloors({property,level,onLevel,onEnter,inline=false}) {
-  const levels = [0,...Array.from({length:property.floorCount},(_,index)=>property.floorCount-index)].map(floor=>
+  const levels = [0,...Array.from({length:property.floorCount},(_,index)=>index+1)].map(floor=>
     <button key={floor} aria-pressed={floor===level} onClick={()=>onLevel(floor)}>{floor ? `Floor ${floor}` : 'All floors'}</button>
   )
   return <div className={inline ? 'building-floor-controls' : 'building-levels overlay-panel'} aria-label="Building floors">

@@ -87,13 +87,26 @@ function Lighting({solar,interior,layout}) {
   const atmosphere=atmosphereFor(solar)
   const palette=scenePalette(atmosphere)
   const {daylight}=atmosphere
+  const sunRef=useRef(null)
+  const invalidate=useThree(state=>state.invalidate)
   const sun = new Vector3(...solar.direction).multiplyScalar(interior && !layout ? 31 : 90)
   const shadowSize = layout ? 43 : interior ? 15 : 60
+  useLayoutEffect(()=>{
+    const light=sunRef.current
+    if(!light) return
+    light.position.copy(sun)
+    light.target.position.set(0,interior ? 5 : 0,0)
+    light.target.updateMatrixWorld()
+    light.updateMatrixWorld()
+    light.shadow.camera.updateProjectionMatrix()
+    light.shadow.needsUpdate=true
+    invalidate()
+  },[sun.x,sun.y,sun.z,interior,layout,invalidate])
   return <>
     <Atmosphere {...{solar,atmosphere,palette}}/>
     <hemisphereLight args={[interior ? '#f6f1e8' : palette.windowLight,'#868179',(interior ? .68 : .18)+daylight*(interior ? .47 : 1.08)]}/>
-    <directionalLight castShadow color={palette.sunlight} position={sun} intensity={atmosphere.direct}
-      shadow-mapSize={[1024,1024]} shadow-camera-left={-shadowSize} shadow-camera-right={shadowSize}
+    <directionalLight ref={sunRef} castShadow color={palette.sunlight} position={sun} intensity={atmosphere.direct}
+      shadow-mapSize={[2048,2048]} shadow-camera-left={-shadowSize} shadow-camera-right={shadowSize}
       shadow-camera-top={shadowSize} shadow-camera-bottom={-shadowSize}
       shadow-camera-far={interior && !layout ? 62 : 190} shadow-normalBias={interior ? .028 : .065}
     />

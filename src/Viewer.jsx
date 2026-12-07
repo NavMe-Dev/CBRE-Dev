@@ -80,8 +80,22 @@ function Building({floor, focus, choose, modelPath, hotspots}) {
 function Scene({floor,focus,choose,action,modelPath,hotspots,solar}) {
   const light = atmosphereFor(solar)
   const controls = useRef(null)
-  const narrow = useThree(state => state.size.width / state.size.height < 1.25)
+  const sunRef = useRef(null)
+  const invalidate = useThree(state=>state.invalidate)
+  const narrow = useThree(state=>state.size.width / state.size.height < 1.25)
   const lastAction = useRef('')
+  const sun = solar.direction.map(value=>value*80)
+  useEffect(()=>{
+    const sunLight=sunRef.current
+    if(!sunLight) return
+    sunLight.position.fromArray(sun)
+    sunLight.target.position.set(0,4,0)
+    sunLight.target.updateMatrixWorld()
+    sunLight.updateMatrixWorld()
+    sunLight.shadow.camera.updateProjectionMatrix()
+    sunLight.shadow.needsUpdate=true
+    invalidate()
+  },[sun.join(','),invalidate])
   useEffect(() => {
     const orbit = controls.current
     if (!orbit) return
@@ -111,7 +125,7 @@ function Scene({floor,focus,choose,action,modelPath,hotspots,solar}) {
     <color attach="background" args={['#dce5df']} />
     <ambientLight intensity={.4+.23*light.daylight}/>
     <hemisphereLight args={['#ebf4ff','#58654c',.55+.83*light.daylight]}/>
-    <directionalLight castShadow position={solar.direction.map(value=>value*80)} intensity={light.direct*.52} color="#ffead5" shadow-mapSize={[1024,1024]} shadow-camera-left={-60} shadow-camera-right={60} shadow-camera-top={60} shadow-camera-bottom={-60} shadow-camera-far={180} shadow-normalBias={.05} />
+    <directionalLight ref={sunRef} castShadow position={sun} intensity={light.direct*.52} color="#ffead5" shadow-mapSize={[2048,2048]} shadow-camera-left={-60} shadow-camera-right={60} shadow-camera-top={60} shadow-camera-bottom={-60} shadow-camera-far={180} shadow-normalBias={.05} />
     <Environment resolution={128}>
       <Lightformer intensity={3} color="#c6dcf3" position={[0,5,0]} rotation={[Math.PI/2,0,0]} scale={[16,16,1]} />
       <Lightformer intensity={2} color="#9fb9df" position={[-6,0,5]} scale={[8,4,1]} />

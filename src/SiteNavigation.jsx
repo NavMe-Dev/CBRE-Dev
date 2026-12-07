@@ -1,5 +1,5 @@
 import {useEffect,useId,useRef,useState} from 'react'
-import {ArrowLeft,ChevronDown,ChevronRight,Globe2,Search,X} from 'lucide-react'
+import {ArrowLeft,ChevronDown,ChevronRight,Globe2,Menu,Search,X} from 'lucide-react'
 import NavigationFeatures from './NavigationFeatures'
 
 const sections = [
@@ -205,6 +205,7 @@ function ResourceItem({label,onSelect}) {
 }
 
 export default function SiteNavigation({onHome,onBack,onExplore,properties=[],listings=[],listingSnapshot='',credit=false}) {
+  const [menu,setMenu] = useState(false)
   const [active,setActive] = useState(null)
   const [query,setQuery] = useState('')
   const [topic,setTopic] = useState('')
@@ -213,6 +214,7 @@ export default function SiteNavigation({onHome,onBack,onExplore,properties=[],li
   const destination = useRef(null)
   const trigger = useRef(null)
   const panelId = useId()
+  const menuButton = useRef(null)
   const panel = active==='region' ? regions : sections[active]
   const terms = query.trim().toLowerCase()
   const results = terms ? [...new Set(sections.flatMap(section=>[section.title,...section.groups.flatMap(([,labels])=>labels)]))]
@@ -222,16 +224,19 @@ export default function SiteNavigation({onHome,onBack,onExplore,properties=[],li
 
 
   useEffect(()=>{
-    if (active===null || topic) return
-    if (active!=='search') panelRef.current?.focus({preventScroll:true})
+    if ((!menu && active===null) || topic) return
+    if (active===null) root.current?.querySelector('.site-navigation-links button')?.focus({preventScroll:true})
+    else if (active!=='search') panelRef.current?.focus({preventScroll:true})
     function dismiss(event) {
-      if (!root.current?.contains(event.target)) setActive(null)
+      if (!root.current?.contains(event.target)) {setActive(null);setMenu(false)}
     }
     function escape(event) {
       if (event.key!=='Escape') return
       event.preventDefault()
       setActive(null)
-      trigger.current?.focus()
+      setMenu(false)
+      const focusTarget = menu ? menuButton.current : trigger.current
+      focusTarget?.focus()
     }
     document.addEventListener('pointerdown',dismiss)
     document.addEventListener('keydown',escape,true)
@@ -239,7 +244,7 @@ export default function SiteNavigation({onHome,onBack,onExplore,properties=[],li
       document.removeEventListener('pointerdown',dismiss)
       document.removeEventListener('keydown',escape,true)
     }
-  },[active,topic])
+  },[active,topic,menu])
 
   useEffect(()=>{
     const dialog = destination.current
@@ -260,7 +265,9 @@ export default function SiteNavigation({onHome,onBack,onExplore,properties=[],li
   function close() {
     setActive(null)
     setTopic('')
-    trigger.current?.focus()
+    setMenu(false)
+    const focusTarget = menu ? menuButton.current : trigger.current
+    focusTarget?.focus()
   }
 
   function browseProperties(propertyId) {
@@ -281,13 +288,14 @@ export default function SiteNavigation({onHome,onBack,onExplore,properties=[],li
       </a>
     </div>
     {credit && <span className="site-navigation-credit">Presented by MetaDigi Labs Inc.</span>}
-    <nav className="site-navigation-links" aria-label="Main navigation">
+    <nav id={`${panelId}-links`} data-open={menu && active===null} className="site-navigation-links" aria-label="Main navigation">
       {sections.map(({title},index)=><button key={title} aria-expanded={active===index}
         aria-controls={active===index ? panelId : undefined} onClick={event=>toggle(event,index)}>
         {title}<ChevronDown size={13} aria-hidden="true"/>
       </button>)}
     </nav>
     <div className="site-navigation-tools">
+      <button ref={menuButton} type="button" className="site-navigation-menu" aria-label={menu ? 'Close menu' : 'Open menu'} aria-expanded={menu} aria-controls={`${panelId}-links`} onClick={()=>{setMenu(!menu);setActive(null)}}>{menu ? <X size={21}/> : <Menu size={21}/>}</button>
       <button aria-label="Country or region" aria-expanded={active==='region'} aria-controls={active==='region' ? panelId : undefined} onClick={event=>toggle(event,'region')}><Globe2 size={17}/> US</button>
       <button aria-label="Search navigation" aria-expanded={active==='search'} aria-controls={active==='search' ? panelId : undefined} onClick={event=>toggle(event,'search')}><Search size={19}/></button>
     </div>

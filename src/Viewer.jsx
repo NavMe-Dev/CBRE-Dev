@@ -300,7 +300,7 @@ export default function Viewer({focus,onFocus,property,viewerBack,viewRequest=0}
         </> : <ViewerBoundary key={retry} onRetry={() => {useGLTF.clear(modelPath); setReady(false); setRetry(value => value + 1)}}>
           <Suspense fallback={<LoadIndicator />}>
             <ModelReady onReady={markReady} modelPath={modelPath}/>
-            <Canvas shadows frameloop="demand" aria-label={`Interactive conceptual exterior of ${property.name}`} dpr={[1,1.6]} camera={{position:initialCamera.toArray(), fov:43, near:.2, far:420}} fallback={<div className="viewer-loading">WebGL is unavailable on this device.</div>}>
+            <Canvas shadows frameloop="demand" aria-label={`Interactive conceptual exterior of ${property.name}`} dpr={[1,matchMedia('(pointer:coarse)').matches ? 1.15 : 1.6]} camera={{position:initialCamera.toArray(), fov:43, near:.2, far:420}} fallback={<div className="viewer-loading">WebGL is unavailable on this device.</div>}>
               <Scene floor={activeFloor} focus={focus} choose={onFocus} {...{action,modelPath,hotspots,solar}} />
             </Canvas>
 

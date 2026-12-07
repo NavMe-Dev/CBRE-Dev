@@ -23,12 +23,12 @@ export default function GoogleNearby({property,radius,close}) {
     loadGoogleMaps().then(async maps=>{
       const [{Map},{AdvancedMarkerElement},{Place}]=await Promise.all(['maps','marker','places'].map(library=>maps.importLibrary(library)))
       if(!alive)return
-      const map=new Map(host.current,{center:{lat:property.lat,lng:property.lng},zoom:14,mapId:googleMapId,streetViewControl:false,mapTypeControl:false,fullscreenControl:false})
+      const map=new Map(host.current,{center:{lat:property.lat,lng:property.lng},zoom:14,mapId:googleMapId,gestureHandling:matchMedia('(pointer:coarse)').matches ? 'greedy' : 'auto',streetViewControl:false,mapTypeControl:false,fullscreenControl:false})
       runtime.current={maps,map,AdvancedMarkerElement,Place}
       zoomListener=map.addListener('zoom_changed',()=>{if(alive)setZoom(map.getZoom()??14)})
       setStatus('ready')
     }).catch(()=>{if(alive)setStatus('failed')})
-    return ()=>{alive=false;request.current++;zoomListener?.remove()}
+    return ()=>{alive=false;request.current++;zoomListener?.remove();runtime.current=null}
   },[property])
 
   useEffect(()=>{
@@ -81,9 +81,11 @@ export default function GoogleNearby({property,radius,close}) {
 
   return <section className="google-nearby" aria-label="Google Places neighbourhood search">
     <div ref={host} className="google-local-map" aria-label="Google map of nearby places"/>
-    <aside className="google-nearby-panel overlay-panel">
+    <aside className="google-nearby-panel overlay-panel" data-destination={!!selected}>
       <div className="panel-heading"><h2>Nearby places</h2><button aria-label="Close Google Places" onClick={close}><X size={18}/></button></div>
+      {status==='loading' && <p role="status">Loading Google Maps…</p>}
       {status==='failed'?<p role="alert">Google Maps could not start.</p>:<>
+        <div className="google-nearby-results">
         <form onSubmit={find}>
           <label>Category<select value={type} onChange={event=>{request.current++;setRecords([]);setSelected(null);setType(event.target.value);if(runtime.current)setStatus('ready')}}>{Object.entries(placeTypes).map(([key,[label,symbol]])=><option key={key} value={key}>{symbol} {label}</option>)}</select></label>
           <button className="platform-primary" disabled={['loading','searching'].includes(status)}>{status==='searching'?'Searching…':`Search within ${radius} km`}</button>
@@ -92,7 +94,9 @@ export default function GoogleNearby({property,radius,close}) {
         {status==='search-error' && <p role="alert">Nearby Search is unavailable. Check the API access and try again.</p>}
         {status==='complete' && !visible.length && <p>No matching places.</p>}
         <ul className="facility-list">{visible.map(place=><li key={place.id}><button onClick={()=>{setSelected(place);runtime.current.map.panTo(place)}}><MapPin size={14}/>{place.name}<span>{distanceKm(property,place).toFixed(1)} km</span></button></li>)}</ul>
+        </div>
         {selected && <div className="facility-detail">
+          <button className="google-destination-back platform-secondary" onClick={()=>setSelected(null)}>Back to nearby places</button>
           <strong>{selected.name}</strong>
           <p>{category} · {distanceKm(property,selected).toFixed(1)} km straight-line {selected.rating!=null && `· ★ ${selected.rating}`}</p>
           <p>{selected.address}</p>

@@ -86,7 +86,7 @@ function floorShader(origin,up) {
   })
 }
 
-export default function EsriMap({properties,property,solar,onSelect,onFacility,onFacilityHover,onStatus,onImageryStatus,onModelError,onModelReady,onOrbitChange,controller,facilities,radius,facility,hoveredFacility,selected,basemap,showNearby,level}) {
+export default function EsriMap({properties,property,solar,onSelect,onFacility,onFacilityHover,onStatus,onImageryStatus,onModelError,onModelReady,onOrbitChange,controller,facilities,radius,facility,hoveredFacility,selected,basemap,showNearby,level,paused=false}) {
   const photorealistic = basemap==='photorealistic'
   const nightSkyVisible = solar.altitude < nightSkyAltitude
   const host = useRef(null)
@@ -114,6 +114,7 @@ export default function EsriMap({properties,property,solar,onSelect,onFacility,o
     let pendingFeatureFocus
     const labels = new Map()
     const pinImage = createPropertyPin()
+    const touch = matchMedia('(pointer:coarse)').matches
     const canvas = host.current
 
     try {
@@ -130,7 +131,7 @@ export default function EsriMap({properties,property,solar,onSelect,onFacility,o
       viewer.scene.backgroundColor = ink
       viewer.scene.globe.baseColor = Color.fromCssColorString('#e3eae2')
       viewer.scene.fog.enabled = false
-      viewer.resolutionScale = matchMedia('(pointer:coarse)').matches ? .8 : 1
+      viewer.resolutionScale = touch ? .8 : 1
       viewer.scene.screenSpaceCameraController.minimumZoomDistance = 45
 
     } catch {
@@ -209,7 +210,7 @@ export default function EsriMap({properties,property,solar,onSelect,onFacility,o
           const pinPosition=Cartesian3.add(target,Cartesian3.multiplyByScalar(up,4,new Cartesian3()),new Cartesian3())
           amenityPin=viewer.entities.add({
             id:'amenity-focus',position:pinPosition,
-            billboard:{image:pinImage,width:28,height:38,verticalOrigin:VerticalOrigin.BOTTOM,disableDepthTestDistance:Infinity},
+            billboard:{image:pinImage,width:touch ? 34 : 28,height:touch ? 46 : 38,verticalOrigin:VerticalOrigin.BOTTOM,disableDepthTestDistance:Infinity},
             label:{
               text:featureLabel ?? (feature==='entry'?'Ground-floor lobby':'Surface parking'),
               font:'600 13px system-ui',showBackground:true,backgroundColor:ink,
@@ -348,7 +349,7 @@ export default function EsriMap({properties,property,solar,onSelect,onFacility,o
     }
 
     const active = {
-      viewer, pinImage, flyTo, highlight, models, floorShaders, regional, nearby, neighbourhoodView, loadImagery, rotateBuilding, unlockOrbit, modelView, updateFloor,
+      viewer, pinImage, touch, stopAutoOrbit, flyTo, highlight, models, floorShaders, regional, nearby, neighbourhoodView, loadImagery, rotateBuilding, unlockOrbit, modelView, updateFloor,
       stop:() => {flight++;viewer.camera.cancelFlight()},
       zoom:step => {
         stopAutoOrbit()
@@ -449,7 +450,7 @@ export default function EsriMap({properties,property,solar,onSelect,onFacility,o
           id:item.id,position:Cartesian3.fromDegrees(item.lng,item.lat,23),
           label:{text:item.name,font:'600 15px system-ui',showBackground:true,backgroundColor:ink.withAlpha(.91),
             style:LabelStyle.FILL,verticalOrigin:VerticalOrigin.BOTTOM,pixelOffset:new Cartesian2(0,-11),disableDepthTestDistance:Infinity,distanceDisplayCondition:new DistanceDisplayCondition(0,23000)},
-          billboard:{image:pinImage,width:28,height:38,verticalOrigin:VerticalOrigin.BOTTOM,disableDepthTestDistance:Infinity,distanceDisplayCondition:new DistanceDisplayCondition(700,Infinity)}
+          billboard:{image:pinImage,width:touch ? 34 : 28,height:touch ? 46 : 38,verticalOrigin:VerticalOrigin.BOTTOM,disableDepthTestDistance:Infinity,distanceDisplayCondition:new DistanceDisplayCondition(700,Infinity)}
         })
         labels.set(item.id,label)
 
@@ -460,7 +461,7 @@ export default function EsriMap({properties,property,solar,onSelect,onFacility,o
       if(googleKey && photorealistic) {
         try {
           const tiles=await createGooglePhotorealistic3DTileset({key:googleKey,onlyUsingWithGoogleGeocoder:true},{
-            maximumScreenSpaceError:matchMedia('(pointer:coarse)').matches?27:18,
+            maximumScreenSpaceError:touch ? 27 : 18,
             cacheBytes:256*1024*1024,maximumCacheOverflowBytes:96*1024*1024
           })
           if(!alive){tiles.destroy();return}
@@ -547,6 +548,14 @@ export default function EsriMap({properties,property,solar,onSelect,onFacility,o
   },[properties,controller,photorealistic])
 
   useEffect(() => {
+    const current = state.current
+    if (!current) return
+    if (paused) current.stopAutoOrbit()
+    current.viewer.useDefaultRenderLoop = !paused
+    if (!paused) current.viewer.scene.requestRender()
+  },[paused,photorealistic])
+
+  useEffect(() => {
     if(!photorealistic) state.current?.loadImagery(basemap)
   },[basemap,photorealistic])
 
@@ -560,7 +569,7 @@ export default function EsriMap({properties,property,solar,onSelect,onFacility,o
   useEffect(() => {
     const current = state.current
     if (!current || !showNearby) return
-    const {viewer,pinImage} = current
+    const {viewer,pinImage,touch} = current
     const position = Cartesian3.fromDegrees(property.lng,property.lat)
     const boundary = !photorealistic && viewer.entities.add({position,ellipse:{
       semiMajorAxis:radius*1000,semiMinorAxis:radius*1000,material:accent.withAlpha(.17),
@@ -570,8 +579,8 @@ export default function EsriMap({properties,property,solar,onSelect,onFacility,o
     const heightReference = photorealistic ? HeightReference.CLAMP_TO_3D_TILE : HeightReference.NONE
     const entries = facilities.map(item => viewer.entities.add({
       id:`poi:${item.id}`,position:Cartesian3.fromDegrees(item.lng,item.lat),
-      billboard:{image:pinImage,width:22,height:30,verticalOrigin:VerticalOrigin.BOTTOM,disableDepthTestDistance:Infinity,heightReference},
-      label:{text:item.name,font:'600 13px system-ui',showBackground:true,backgroundColor:ink,verticalOrigin:VerticalOrigin.BOTTOM,pixelOffset:new Cartesian2(0,-33),disableDepthTestDistance:Infinity,heightReference}
+      billboard:{image:pinImage,width:touch ? 32 : 22,height:touch ? 44 : 30,verticalOrigin:VerticalOrigin.BOTTOM,disableDepthTestDistance:Infinity,heightReference},
+      label:{text:item.name,font:'600 13px system-ui',showBackground:true,backgroundColor:ink,verticalOrigin:VerticalOrigin.BOTTOM,pixelOffset:new Cartesian2(0,touch ? -47 : -33),disableDepthTestDistance:Infinity,heightReference}
     }))
     viewer.scene.requestRender()
     return () => {
@@ -596,7 +605,7 @@ export default function EsriMap({properties,property,solar,onSelect,onFacility,o
   },[showNearby,photorealistic,property,radius,facilities,facility,hoveredFacility])
 
   useEffect(()=>{
-    if(!nightSkyVisible) return
+    if(!nightSkyVisible || paused) return
     const field=starField.current
     const context=field?.getContext('2d')
     if(!field || !context) return
@@ -646,7 +655,7 @@ export default function EsriMap({properties,property,solar,onSelect,onFacility,o
     }
     frame=requestAnimationFrame(draw)
     return ()=>cancelAnimationFrame(frame)
-  },[nightSkyVisible])
+  },[nightSkyVisible,paused])
 
   useEffect(() => {
     const current = state.current

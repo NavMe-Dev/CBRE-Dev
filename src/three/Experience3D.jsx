@@ -83,7 +83,7 @@ function Model({url,interior,level,view,solar}) {
   return <primitive object={copy} />
 }
 
-function Lighting({solar,interior,layout}) {
+function Lighting({solar,interior,layout,compact}) {
   const atmosphere=atmosphereFor(solar)
   const palette=scenePalette(atmosphere)
   const {daylight}=atmosphere
@@ -106,7 +106,7 @@ function Lighting({solar,interior,layout}) {
     <Atmosphere {...{solar,atmosphere,palette}}/>
     <hemisphereLight args={[interior ? '#f6f1e8' : palette.windowLight,'#868179',(interior ? .68 : .18)+daylight*(interior ? .47 : 1.08)]}/>
     <directionalLight ref={sunRef} castShadow color={palette.sunlight} position={sun} intensity={atmosphere.direct}
-      shadow-mapSize={[2048,2048]} shadow-camera-left={-shadowSize} shadow-camera-right={shadowSize}
+      shadow-mapSize={compact ? [1024,1024] : [2048,2048]} shadow-camera-left={-shadowSize} shadow-camera-right={shadowSize}
       shadow-camera-top={shadowSize} shadow-camera-bottom={-shadowSize}
       shadow-camera-far={interior && !layout ? 62 : 190} shadow-normalBias={interior ? .028 : .065}
     />
@@ -173,7 +173,7 @@ function routeBetween(from,destination) {
 }
 
 function Walker({destination,move,look,level,onArrive,playerState,layout}) {
-  const {camera} = useThree()
+  const {camera,invalidate} = useThree()
   const inProgress = useRef(false)
   const lastLevel = useRef(level)
   useEffect(() => {
@@ -186,7 +186,7 @@ function Walker({destination,move,look,level,onArrive,playerState,layout}) {
     const player = playerState.current
     const path = layout ? layout.route(player,destination) : routeBetween(player,destination)
     if (!path.length) {onArrive(); return}
-    const timeline = gsap.timeline({onComplete:() => {inProgress.current = false;onArrive()}})
+    const timeline = gsap.timeline({onUpdate:()=>invalidate(),onComplete:() => {inProgress.current = false;onArrive()}})
     inProgress.current = true
     let x = player.x
     let z = player.z
@@ -207,7 +207,7 @@ function Walker({destination,move,look,level,onArrive,playerState,layout}) {
     }
     timeline.to(player,{yaw:turnTo(destination.yaw),pitch:0,duration:animate ? .5 : 0})
     return () => {timeline.kill();inProgress.current = false}
-  },[destination,level,onArrive,playerState,layout])
+  },[destination,level,onArrive,playerState,layout,invalidate])
 
   useFrame((_,delta) => {
     const player = playerState.current
@@ -227,6 +227,7 @@ function Walker({destination,move,look,level,onArrive,playerState,layout}) {
     }
     camera.position.set(player.x,1.61,player.z)
     camera.rotation.set(player.pitch,player.yaw,0,'YXZ')
+    if (move.current.size) invalidate()
 
   })
   return null
@@ -240,14 +241,15 @@ function OfficeAisle() {
   </mesh>
 }
 
-function Viewport({property,interior,solar,level,destination,move,look,command,onArrive,view,selected,playerState,entryPose,onReady,layout,rooms,roomTags}) {
+function Viewport({property,interior,solar,level,destination,move,look,command,onArrive,view,selected,playerState,entryPose,onReady,layout,rooms,roomTags,renderFrame}) {
   const url = interior ? property.interiorModel : property.exterior
   const overviewScale=layout ? 3.7 : 1
-  return <Canvas key={view} onCreated={({gl})=>{gl.localClippingEnabled=true}} shadows="percentage" dpr={[1,1.45]} frameloop={interior && view==='walk' ? 'always' : 'demand'}
+  const compact = matchMedia('(pointer:coarse)').matches
+  return <Canvas key={view} onCreated={({gl,invalidate})=>{gl.localClippingEnabled=true;renderFrame.current=invalidate}} shadows="percentage" dpr={[1,compact ? 1.15 : 1.45]} frameloop={interior && view==='walk' && !compact ? 'always' : 'demand'}
     camera={{position:interior ? (view==='walk' ? [0,1.61,layout?.arrival.z ?? 0] : (view==='dollhouse' ? [12,15,16] : [0,21,8]).map(value=>value*overviewScale)) : resetView, fov:interior ? view==='walk' ? 56 : 67 : 38,near:.05,far:550}}
     fallback={<SceneMessage onReady={onReady}>WebGL is unavailable on this device.</SceneMessage>}>
     <FirstFrame onReady={onReady}/>
-    <Lighting solar={solar} interior={interior} layout={layout} />
+    <Lighting {...{solar,interior,layout,compact}} />
     {layout ? <ResourceSquareModel view={view}/> : <Model url={url} interior={interior} level={level} view={view} solar={solar}/>}
     {interior ? <>
       {!layout && <OfficeAisle/>}
@@ -312,12 +314,12 @@ function RoomHighlight({bounds}) {
   </mesh>
 }
 
-export default function Experience3D({property,solar,interior,level,onLevel,onEnter,entryPose,onReady,startWithFloor,interiorBack}) {
+export default function Experience3D({property,solar,interior,level,onLevel,onEnter,entryPose,onReady,startWithFloor,initialView,interiorBack}) {
   const activeLevel = interior ? level || 1 : level
   const layout=interior && property.id==='three-resource-square' ? resourceSquare : null
   const rooms=layout?.rooms ?? sampleRooms
   const roomTags = useRef(null)
-  const [view,setView] = useState(startWithFloor && !layout ? 'plan' : 'walk')
+  const [view,setView] = useState(initialView ?? (startWithFloor && !layout ? 'plan' : 'walk'))
   const previousViews = useRef([])
   const [selected,setSelected] = useState('')
   const [destination,setDestination] = useState(null)
@@ -326,6 +328,7 @@ export default function Experience3D({property,solar,interior,level,onLevel,onEn
   const [reload,setReload] = useState(0)
   const [command,setCommand] = useState({kind:'entry'})
   const stage = useRef(null)
+  const renderFrame = useRef(null)
   const playerState = useRef({...(layout?.arrival ?? sampleArrival)})
   const move = useRef(new Set())
   const look = useRef({x:0,y:0})
@@ -344,6 +347,7 @@ export default function Experience3D({property,solar,interior,level,onLevel,onEn
       event.preventDefault()
       setDestination(null)
       pressed.add(direction)
+      renderFrame.current?.()
     }
     const keyUp = event => pressed.delete(keys[event.key.toLowerCase()])
     const clear = () => pressed.clear()
@@ -403,27 +407,28 @@ export default function Experience3D({property,solar,interior,level,onLevel,onEn
     ['back','Move backward',ChevronDown],['right','Move right',ChevronRight]
   ]
 
-  return <div className="local-experience">
+  return <div className={`local-experience view-${interior ? view : 'exterior'}`}>
     {interior && view==='plan' ? <FloorPlan level={activeLevel} selected={selected} onSelect={setSelected} layout={layout}/> :
     <div ref={stage} className="local-stage" tabIndex={interior ? 0 : undefined} aria-label={interior ? 'Interactive conceptual office. Use the walkthrough controls to navigate.' : 'Interactive conceptual exterior'}
       onPointerDown={event => {
-        if (!interior || view !== 'walk') return
+        if (!interior || view !== 'walk' || !event.isPrimary || event.button!==0) return
         setDestination(null)
         event.currentTarget.focus({preventScroll:true})
         drag.current={x:event.clientX,y:event.clientY}
         event.currentTarget.setPointerCapture(event.pointerId)
       }}
       onPointerMove={event => {
-        if (!drag.current) return
+        if (!drag.current || !event.isPrimary) return
         look.current.x+=event.clientX-drag.current.x
         look.current.y+=event.clientY-drag.current.y
+        renderFrame.current?.()
         drag.current={x:event.clientX,y:event.clientY}
       }}
       onLostPointerCapture={() => {drag.current=null}}
     >
       <ModelBoundary key={reload} onReady={onReady} retry={() => {useGLTF.clear(interior ? property.interiorModel : property.exterior);setReload(n=>n+1)}}>
         <Suspense fallback={<div className="map-status" role="status">Loading 3D geometry…</div>}>
-          <Viewport {...{property,interior,solar,destination,move,look,command,view,selected,onArrive,playerState,entryPose,onReady,layout,rooms,roomTags}} level={activeLevel} />
+          <Viewport {...{property,interior,solar,destination,move,look,command,view,selected,onArrive,playerState,entryPose,onReady,layout,rooms,roomTags,renderFrame}} level={activeLevel} />
         </Suspense>
       </ModelBoundary>
       {interior && view==='dollhouse' && <div ref={roomTags} className="dollhouse-room-tags" role="group" aria-label="Room pins">
@@ -452,9 +457,9 @@ export default function Experience3D({property,solar,interior,level,onLevel,onEn
       </div>
       {view==='walk' && <div className="walk-arrows" aria-label="Movement controls">{directions.map(([direction,label,Icon]) =>
         <button key={direction} aria-label={label}
-          onPointerDown={event => {setDestination(null);event.currentTarget.setPointerCapture(event.pointerId);move.current.add(direction)}}
+          onPointerDown={event => {setDestination(null);event.currentTarget.setPointerCapture(event.pointerId);move.current.add(direction);renderFrame.current?.()}}
           onLostPointerCapture={() => move.current.delete(direction)}
-          onKeyDown={event => {if (['Enter',' '].includes(event.key)) {setDestination(null);move.current.add(direction)}}}
+          onKeyDown={event => {if (['Enter',' '].includes(event.key)) {setDestination(null);move.current.add(direction);renderFrame.current?.()}}}
           onKeyUp={() => move.current.delete(direction)} onBlur={() => move.current.delete(direction)}
         ><Icon size={15}/></button>)}</div>}
       {details && <div className="room-detail overlay-panel" aria-live="polite"><strong>{details.label}</strong><span>{details.detail}</span><button onClick={()=>{changeView('walk');visitRoom(details)}}>Enter room</button></div>}

@@ -12,7 +12,8 @@ export const roomBounds = {
 
 export default function FloorPlan({level,selected,onSelect,layout}) {
   const [view,setView] = useState(home)
-  const drag = useRef(null)
+  const pointers = useRef(new Map())
+  const moved = useRef(false)
   const changeZoom = step => setView(current=>({...current,zoom:Math.min(3,Math.max(1,current.zoom+step))}))
   const fullWidth = layout ? layout.width+6 : 20
   const fullHeight = layout ? layout.depth+6 : 16
@@ -27,20 +28,38 @@ export default function FloorPlan({level,selected,onSelect,layout}) {
     </div>
     <svg viewBox={`${view.x-width/2} ${view.y-height/2} ${width} ${height}`} aria-label="Plan of the conceptual office"
       onPointerDown={event=>{
-        if(event.button!==0 || event.target.closest('[role=button]')) return
-        drag.current={x:event.clientX,y:event.clientY}
-        event.currentTarget.setPointerCapture(event.pointerId)
+        if(event.button!==0 || pointers.current.size>=2) return
+        if(!pointers.current.size) moved.current=false
+        pointers.current.set(event.pointerId,{x:event.clientX,y:event.clientY})
+        if(pointers.current.size===2) moved.current=true
+        event.target.setPointerCapture(event.pointerId)
       }}
       onPointerMove={event=>{
-        if(!drag.current) return
+        const active=pointers.current
+        const previous=active.get(event.pointerId)
+        if(!previous) return
+        const next={x:event.clientX,y:event.clientY}
+        if(!moved.current && Math.hypot(next.x-previous.x,next.y-previous.y)<5) return
+        moved.current=true
+        const other=[...active].find(([id])=>id!==event.pointerId)?.[1]
+        active.set(event.pointerId,next)
         const bounds=event.currentTarget.getBoundingClientRect()
-        const scale=Math.max(width/bounds.width,height/bounds.height)
-        const dx=(event.clientX-drag.current.x)*scale
-        const dy=(event.clientY-drag.current.y)*scale
-        drag.current={x:event.clientX,y:event.clientY}
-        setView(current=>({...current,x:Math.min(fullWidth/2,Math.max(-fullWidth/2,current.x-dx)),y:Math.min(fullHeight/2,Math.max(-fullHeight/2,current.y-dy))}))
+        if(!bounds.width || !bounds.height) return
+        const center={x:bounds.left+bounds.width/2,y:bounds.top+bounds.height/2}
+        const before=other ? {x:(previous.x+other.x)/2,y:(previous.y+other.y)/2} : previous
+        const after=other ? {x:(next.x+other.x)/2,y:(next.y+other.y)/2} : next
+        const ratio=other ? Math.hypot(next.x-other.x,next.y-other.y)/Math.max(1,Math.hypot(previous.x-other.x,previous.y-other.y)) : 1
+        setView(current=>{
+          const zoom=Math.min(3,Math.max(1,current.zoom*ratio))
+          const units=Math.max(fullWidth/bounds.width,fullHeight/bounds.height)
+          const x=current.x+(before.x-center.x)*units/current.zoom-(after.x-center.x)*units/zoom
+          const y=current.y+(before.y-center.y)*units/current.zoom-(after.y-center.y)*units/zoom
+          return {zoom,x:Math.min(fullWidth/2,Math.max(-fullWidth/2,x)),y:Math.min(fullHeight/2,Math.max(-fullHeight/2,y))}
+        })
       }}
-      onLostPointerCapture={()=>{drag.current=null}}
+      onLostPointerCapture={event=>{pointers.current.delete(event.pointerId)}}
+      onClickCapture={event=>{if(moved.current && event.detail>0) event.stopPropagation()}}
+
     >
       {layout ? <polygon points={layout.perimeter.map(point=>point.join(",")).join(" ")} className="plan-background plan-outline"/> : <rect x="-8" y="-6" width="16" height="12" className="plan-background"/>}
       {(layout?.rooms ?? rooms).map(room=>{

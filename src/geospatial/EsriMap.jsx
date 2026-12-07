@@ -349,7 +349,7 @@ export default function EsriMap({properties,property,solar,onSelect,onFacility,o
     }
 
     const active = {
-      viewer, pinImage, touch, stopAutoOrbit, flyTo, highlight, models, floorShaders, regional, nearby, neighbourhoodView, loadImagery, rotateBuilding, unlockOrbit, modelView, updateFloor,
+      viewer, pinImage, touch, stopAutoOrbit, flyTo, highlight, models, floorShaders, regional, nearby, neighbourhoodView, loadImagery, rotateBuilding, unlockOrbit, modelView, updateFloor, nearbyEntries:[],
       stop:() => {flight++;viewer.camera.cancelFlight()},
       zoom:step => {
         stopAutoOrbit()
@@ -448,7 +448,7 @@ export default function EsriMap({properties,property,solar,onSelect,onFacility,o
       for (const item of properties) {
         const label = viewer.entities.add({
           id:item.id,position:Cartesian3.fromDegrees(item.lng,item.lat,23),
-          label:{text:item.name,font:'600 15px system-ui',showBackground:true,backgroundColor:ink.withAlpha(.91),
+          label:{text:item.name,font:'600 15px system-ui',showBackground:true,backgroundColor:activePinLabel.withAlpha(.96),
             style:LabelStyle.FILL,verticalOrigin:VerticalOrigin.BOTTOM,pixelOffset:new Cartesian2(0,-11),disableDepthTestDistance:Infinity,distanceDisplayCondition:new DistanceDisplayCondition(0,23000)},
           billboard:{image:pinImage,width:touch ? 34 : 28,height:touch ? 46 : 38,verticalOrigin:VerticalOrigin.BOTTOM,disableDepthTestDistance:Infinity,distanceDisplayCondition:new DistanceDisplayCondition(700,Infinity)}
         })
@@ -499,8 +499,70 @@ export default function EsriMap({properties,property,solar,onSelect,onFacility,o
     }
 
     const skyEffects = shootingStars.current
+    function separateNearbyLabels(entries) {
+      if(!entries?.length) return
+      const items=[]
+      for(const entry of entries) {
+        const position=entry.position?.getValue(viewer.clock.currentTime)
+        if(!position) continue
+        const point=viewer.scene.cartesianToCanvasCoordinates(position,new Cartesian2())
+        if(!point) continue
+        const text=entry.label.text?.getValue?.(viewer.clock.currentTime) ?? entry.label.text
+        const width=Math.min(220,Math.max(72,String(text).length*7+14))
+        const offset=entry.label.pixelOffset?.clone?.() ?? new Cartesian2(0,touch?-47:-33)
+        items.push({entry,x:point.x,y:point.y,width,height:22,offsetX:offset.x,offsetY:offset.y})
+      }
+      for(const [,propertyLabel] of labels) {
+        const position=propertyLabel.position?.getValue(viewer.clock.currentTime)
+        if(!position) continue
+        const point=viewer.scene.cartesianToCanvasCoordinates(position,new Cartesian2())
+        if(!point) continue
+        const text=propertyLabel.label.text?.getValue?.(viewer.clock.currentTime) ?? propertyLabel.label.text
+        items.push({x:point.x,y:point.y,width:Math.min(220,Math.max(72,String(text).length*7+14)),height:24,offsetX:0,offsetY:-11,obstacle:true})
+      }
+      for(let pass=0;pass<18;pass++) {
+        let moved=false
+        for(let index=0;index<items.length;index++) {
+          const first=items[index]
+          if(first.obstacle) continue
+          for(let otherIndex=index+1;otherIndex<items.length;otherIndex++) {
+            const second=items[otherIndex]
+            if(second.obstacle) {
+              if(!first.offsetX && !first.offsetY) continue
+            }
+            const firstLeft=first.x+first.offsetX-first.width/2
+            const firstRight=firstLeft+first.width
+            const firstTop=first.y+first.offsetY-first.height/2
+            const firstBottom=firstTop+first.height
+            const secondLeft=second.x+(second.obstacle?second.offsetX:second.offsetX)-second.width/2
+            const secondRight=secondLeft+second.width
+            const secondTop=second.y+(second.obstacle?second.offsetY:second.offsetY)-second.height/2
+            const secondBottom=secondTop+second.height
+            if(firstRight<=secondLeft || secondRight<=firstLeft || firstBottom<=secondTop || secondBottom<=firstTop) continue
+            const overlapX=Math.min(firstRight,secondRight)-Math.max(firstLeft,secondLeft)
+            const overlapY=Math.min(firstBottom,secondBottom)-Math.max(firstTop,secondTop)
+            if(overlapX<overlapY) {
+              const direction=first.x<=second.x?-1:1
+              first.offsetX+=direction*(overlapX/2+5)
+            } else {
+              first.offsetY-=overlapY+8
+            }
+            moved=true
+          }
+        }
+        if(!moved) break
+      }
+      for(const item of items) {
+        if(item.obstacle) continue
+        item.offsetX=CesiumMath.clamp(item.offsetX,-180,180)
+        item.offsetY=CesiumMath.clamp(item.offsetY,-145,-18)
+        item.entry.label.pixelOffset=new Cartesian2(Math.round(item.offsetX),Math.round(item.offsetY))
+      }
+    }
+
     viewer.scene.postRender.addEventListener(()=>{
       const {camera,globe,skyBox} = viewer.scene
+      separateNearbyLabels(active?.nearbyEntries)
       const fov = camera.frustum.fovy
       let skyHeight = 0
       if (skyBox?.show && fov) {
@@ -582,9 +644,11 @@ export default function EsriMap({properties,property,solar,onSelect,onFacility,o
       billboard:{image:pinImage,width:touch ? 32 : 22,height:touch ? 44 : 30,verticalOrigin:VerticalOrigin.BOTTOM,disableDepthTestDistance:Infinity,heightReference},
       label:{text:item.name,font:'600 13px system-ui',showBackground:true,backgroundColor:ink,verticalOrigin:VerticalOrigin.BOTTOM,pixelOffset:new Cartesian2(0,touch ? -47 : -33),disableDepthTestDistance:Infinity,heightReference}
     }))
+    current.nearbyEntries=entries
     viewer.scene.requestRender()
     return () => {
       if (viewer.isDestroyed()) return
+      if(current) current.nearbyEntries=[]
       for (const entity of [boundary,site,...entries]) if(entity) viewer.entities.remove(entity)
       viewer.scene.requestRender()
     }

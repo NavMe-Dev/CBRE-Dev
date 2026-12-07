@@ -32,7 +32,6 @@ function Intro({enter,entering,leaving,onLeave,properties,listings,listingSnapsh
       <p className="executive-description">John works within CBRE’s Tenant Representation Group, where he focuses on the needs of Tenants. He serves as their strategic advisor, lowering real estate costs and occupancy risks, while maximizing workplace flexibility and productivity. His clients find the knowledge of their industry and powerful network as an added resource to real estate experience.</p>
       <div className="executive-actions">
         <button className="platform-primary" onClick={()=>enter()} disabled={entering}><Globe2 size={19} /> Explore Properties</button>
-        <a href="/?view=map">View local listings <ArrowUpRight size={15}/></a>
       </div>
     </div>
   </main>

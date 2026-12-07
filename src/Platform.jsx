@@ -57,14 +57,15 @@ function Details({property,exploreBuilding,expanded,inside,level,onLevel,onEnter
   return <section className="selected-property overlay-panel" aria-label="Selected property">
     <div className="selected-area"><MapPin size={15}/>{property.area}</div>
     <h2>{property.name}</h2>
-    {expanded && inside && <button className="platform-secondary building-exterior-button" onClick={onExterior}><Building2 size={17}/> Back to Exterior</button>}
+    {expanded && (inside ? <button className="platform-secondary building-exterior-button" onClick={onExterior}><Building2 size={17}/> Back to Exterior</button> :
+      property.interiorModel && <BuildingFloors inline {...{property,level,onLevel,onEnter}}/>)}
     {property.photo && <img className="property-panel-photo" src={property.photo} alt={property.name} loading="lazy"/>}
     <p>{property.address}</p>
     <dl><div><dt>Property type</dt><dd>{property.type}</dd></div>
       <div><dt>Stories</dt><dd>{property.floorCount}</dd></div>
       {property.size && <div><dt>Building area</dt><dd>{property.size}</dd></div>}
       <div><dt>Year built</dt><dd>{property.built}</dd></div></dl>
-    <div className="interior-availability"><span>Interior tours</span><strong>Coming soon</strong></div>
+    {!property.interiorModel && <div className="interior-availability"><span>Interior tours</span><strong>Coming soon</strong></div>}
     {property.exterior && !expanded && <div className="property-actions">
       <button className="platform-secondary" onClick={exploreBuilding}><Building2 size={17}/> Explore Building</button>
     </div>}
@@ -404,7 +405,7 @@ function Explorer({data,back,onMapReady,initialPropertyId}) {
       {details ? <>
         <div className="mobile-property-actions">
           {property.exterior && <button className="platform-primary" onClick={exploreBuilding}>Explore Property</button>}
-          <button className="platform-secondary" disabled><Building2 size={16}/> Interior view — Coming soon</button>
+          {property.interiorModel ? <button className="platform-secondary" onClick={()=>openTour('walk')}><Building2 size={16}/> Explore Interior</button> : <button className="platform-secondary" disabled><Building2 size={16}/> Interior view — Coming soon</button>}
           <button className="platform-secondary" onClick={viewPropertyDetails}>Property Details</button>
         </div>
         <Details {...{property,exploreBuilding,inside,level}} expanded={propertyPage} onLevel={setLevel} onEnter={()=>enterInterior()} onExterior={()=>setInside(false)}/>
@@ -429,7 +430,7 @@ function Explorer({data,back,onMapReady,initialPropertyId}) {
                 {item.space && <small>{item.space}</small>}
                 <div className="portfolio-property-actions">
                   {item.propertyId ? <button type="button" className="platform-primary" onClick={()=>chooseProperty(item.propertyId)}>Exterior view</button> : <button type="button" className="platform-secondary" disabled>Exterior view soon</button>}
-                  <span>Interior <b>Coming soon</b></span>
+                  {item.propertyId==='three-resource-square' ? <button type="button" className="platform-secondary" onClick={()=>{chooseProperty(item.propertyId,true);setMode('property-page');setInteriorView('walk');setLevel(1);setInside(true)}}>Interior</button> : <span>Interior <b>Coming soon</b></span>}
                 </div>
               </div>
             </li>

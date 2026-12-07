@@ -24,6 +24,10 @@ function Intro({enter,entering,leaving,onLeave,properties,listings,listingSnapsh
     <img srcSet="/images/arrival-small.jpg 960w, /images/arrival.jpg 1920w" sizes="100vw" className="executive-city" src="/images/arrival.jpg" alt="Glass façade of Three Resource Square in Charlotte" fetchPriority="high" />
     <img className="executive-portrait" src="/images/executive-portrait-reference.png" alt="Portrait from the supplied landing design" fetchPriority="high" />
     <SiteNavigation credit {...{properties,listings,listingSnapshot}} onExplore={enter}/>
+    <div className="executive-demo-badge" aria-label="Demonstration site attribution">
+      <span className="executive-demo-status"><i aria-hidden="true"/> Demo site</span>
+      <p>Demo by NavMe, Product by MetaDigi Labs Inc.</p>
+    </div>
     <div className="executive-copy">
       <span className="platform-eyebrow"><MapPin size={15} /> Charlotte, North Carolina</span>
       <h1>John<br />Christenbury<span>.</span></h1>

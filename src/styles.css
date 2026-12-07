@@ -1,6 +1,6 @@
 @import "tailwindcss";
 
-:root{font-family:"DM Sans",sans-serif;color:#172a23;background:#faf9f6;--green:#003f35;--muted:#4b5d54;--line:#dbe1d8;--lime:#d8edb9;--serif:"Instrument Serif",Georgia,serif}
+:root{font-family:"Manrope",sans-serif;color:#172a23;background:#f7f5ef;--green:#123f36;--muted:#53665e;--line:#dbe1d8;--lime:#d8edb9;--gold:#c8ad78;--serif:"Newsreader",Georgia,serif}
 *{box-sizing:border-box}
 html{scroll-behavior:smooth;scroll-padding-top:84px}
 body{margin:0;min-width:320px}
@@ -57,7 +57,7 @@ img{display:block;max-width:100%}
 .facts div{padding:1.5rem 1rem 1.5rem 0}
 .facts div+div{border-left:1px solid var(--line);padding-left:1.5rem}
 .facts dd{margin:0;font:clamp(2rem,4vw,4rem)/1 var(--serif);color:var(--green)}
-.facts small{font:600 .8rem "DM Sans",sans-serif}
+.facts small{font:600 .8rem "Manrope",sans-serif}
 .facts dt{margin-top:.55rem;color:var(--muted);font-size:.85rem}
 .explore,.contact{background:#092c24;color:#f6f7f2}
 .intro{margin:1rem 0 1.75rem;color:#cbdbd0}

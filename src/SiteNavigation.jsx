@@ -247,7 +247,7 @@ export default function SiteNavigation({onHome,onBack,onExplore,properties=[],li
         <span>Property Portfolio</span>
       </a>
     </div>
-    {credit && <span className="site-navigation-credit">Presented by MetaDigi Labs Inc.</span>}
+    {credit && <span className="site-navigation-credit" aria-label="Demo site attribution">Demo by NavMe · Product by MetaDigi Labs Inc.</span>}
     <nav id={`${panelId}-links`} data-open={menu && active===null} className="site-navigation-links" aria-label="Main navigation">
       {sections.filter(({title})=>title==='Properties').slice(0,1).map(({title})=>{
         const index=sections.findIndex(section=>section.title==='Properties')

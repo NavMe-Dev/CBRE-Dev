@@ -136,6 +136,8 @@ function Explorer({data,back,onMapReady,initialPropertyId}) {
   const [details,setDetails] = useState(false)
   const [search,setSearch] = useState('')
   const [portfolioFilter,setPortfolioFilter] = useState('all')
+  const [propertyTypeFilter,setPropertyTypeFilter] = useState('all')
+  const [transactionFilter,setTransactionFilter] = useState('all')
   const [radius,setRadius] = useState(defaultNeighbourhoodRadius)
   const [category,setCategory] = useState('')
   const [facilityId,setFacilityId] = useState('')
@@ -242,7 +244,10 @@ function Explorer({data,back,onMapReady,initialPropertyId}) {
   const hotPropertyNames = new Set(['The Live Oak Building','8845 Red Oak Boulevard','Three Resource Square'])
   const matches = (data.listings ?? data.properties).filter(item=>{
     const matchesSearch=`${item.name} ${item.address} ${item.area ?? ''}`.toLowerCase().includes(search.toLowerCase().trim())
-    return matchesSearch && (portfolioFilter==='all' || portfolioFilter==='hot' && hotPropertyNames.has(item.name) || portfolioFilter==='office' && item.propertyType==='Office')
+    const matchesHot=portfolioFilter==='all' || portfolioFilter==='hot' && hotPropertyNames.has(item.name)
+    const matchesType=propertyTypeFilter==='all' || item.propertyType===propertyTypeFilter
+    const matchesTransaction=transactionFilter==='all' || transactionFilter==='lease' && item.dealType==='lease' || transactionFilter==='sale-lease' && item.dealType==='sale-lease'
+    return matchesSearch && matchesHot && matchesType && matchesTransaction
   })
   function openNeighbourhood() {
     if (neighbourhood) {goBack(); return}
@@ -411,18 +416,21 @@ function Explorer({data,back,onMapReady,initialPropertyId}) {
         <Details {...{property,exploreBuilding,inside,level}} expanded={propertyPage} onLevel={setLevel} onEnter={()=>enterInterior()} onExterior={()=>setInside(false)}/>
       </> : <>
           <label className="portfolio-search"><Search size={16}/><input type="search" placeholder="Search property or address" aria-label="Search properties" value={search} onChange={event=>setSearch(event.target.value)}/></label>
-          <div className="portfolio-quick-filters" aria-label="Property filters">
+          <div className="portfolio-quick-filters" aria-label="Portfolio status filters">
             <button aria-pressed={portfolioFilter==='all'} onClick={()=>setPortfolioFilter('all')}>All 13</button>
             <button aria-pressed={portfolioFilter==='hot'} onClick={()=>setPortfolioFilter('hot')}>Hot properties</button>
-            <button aria-pressed={portfolioFilter==='office'} onClick={()=>setPortfolioFilter('office')}>Office</button>
+          </div>
+          <div className="portfolio-select-filters" aria-label="Real estate filters">
+            <label>Property type<select value={propertyTypeFilter} onChange={event=>setPropertyTypeFilter(event.target.value)}><option value="all">All types</option><option value="Office">Office</option><option value="Flex Industrial">Flex industrial</option><option value="Specialty">Specialty</option></select></label>
+            <label>Transaction<select value={transactionFilter} onChange={event=>setTransactionFilter(event.target.value)}><option value="all">All deals</option><option value="lease">For lease</option><option value="sale-lease">Sale / lease</option></select></label>
           </div>
           <div className="portfolio-results-meta"><strong>{matches.length} properties</strong><span>Exterior portfolio</span></div>
           <ul className="portfolio-cards">{matches.map(item=>{
             const propertyModel=data.properties.find(property=>property.id===item.propertyId)
-            const photo=propertyModel?.photo
+            const photo=item.photo || propertyModel?.photo
             const isHot=['The Live Oak Building','8845 Red Oak Boulevard','Three Resource Square'].includes(item.name)
             return <li key={item.id} className="portfolio-property-card">
-              {photo && <img src={photo} alt="" loading="lazy"/>}
+              {photo && <img src={photo} alt="Exterior view of ${item.name}" loading="eager"/>}
               <div className="portfolio-property-content">
                 <div className="portfolio-property-status"><span>{item.propertyType ?? item.type}</span>{isHot && <b>Hot</b>}</div>
                 <strong>{item.name}</strong>

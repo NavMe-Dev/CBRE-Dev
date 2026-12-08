@@ -4,6 +4,7 @@ import {
   LocateFixed,MapPin,MapPinned,Minus,Plus,Search,X
 } from 'lucide-react'
 import {distanceKm,directionsLink} from './geospatial/math'
+import {neighbourhoodPlaces} from './geospatial/neighbourhoodPlaces'
 import {googleKey,googleMapId,reducedMotion} from './geospatial/settings'
 import {loadCatalog} from './services/propertyService'
 import SiteNavigation from './SiteNavigation'
@@ -31,7 +32,7 @@ function Intro({enter,entering,leaving,onLeave,properties,listings,listingSnapsh
     <div className="executive-copy">
       <span className="platform-eyebrow"><MapPin size={15} /> Charlotte, North Carolina</span>
       <h1>John<br />Christenbury<span>.</span></h1>
-      <p className="executive-role">Executive Vice President <span>·</span> CBRE Tenant Representation</p>
+      <p className="executive-role">Executive Vice President</p>
       <p className="executive-description">John works within CBRE’s Tenant Representation Group, where he focuses on the needs of Tenants. He serves as their strategic advisor, lowering real estate costs and occupancy risks, while maximizing workplace flexibility and productivity. His clients find the knowledge of their industry and powerful network as an added resource to real estate experience.</p>
       <div className="executive-actions">
         <button className="platform-primary" onClick={()=>enter()} disabled={entering}><Globe2 size={19} /> Explore Properties</button>
@@ -163,9 +164,19 @@ function Explorer({data,back,onMapReady,initialPropertyId}) {
 
   const property = data.properties.find(item=>item.id===selected) ?? data.properties[0]
   const {solar,...timeControls} = useSolarTimeline(property)
-  const facilities = useMemo(() => data.facilities.map(item=>({...item,distance:distanceKm(property,item)}))
-    .filter(item=>item.distance<=radius && (!category || item.category===category) && `${item.name} ${item.category} ${item.address}`.toLowerCase().includes(facilitySearch.trim().toLowerCase())).sort((a,b)=>a.distance-b.distance),[data,property,radius,category,facilitySearch])
-  const categories = useMemo(()=>[...new Set(data.facilities.map(item=>item.category))], [data.facilities])
+  const destinations = useMemo(() => {
+    const byId = new Map((neighbourhoodPlaces[property.id] ?? []).map(place=>[place.id,place]))
+    for (const place of data.facilities) byId.set(place.id,place)
+    return [...byId.values()].map(place=>({...place,distance:distanceKm(property,place)}))
+  },[data,property])
+  const radiusDestinations = useMemo(()=>destinations.filter(place=>place.distance<=radius),[destinations,radius])
+  const facilities = useMemo(() => {
+    const query=facilitySearch.trim().toLowerCase()
+    return radiusDestinations.filter(place=>(!category || place.category===category) &&
+      `${place.name} ${place.category} ${place.address}`.toLowerCase().includes(query))
+      .sort((a,b)=>a.distance-b.distance)
+  },[radiusDestinations,category,facilitySearch])
+  const categories = useMemo(()=>[...new Set(destinations.map(place=>place.category))],[destinations])
   const facility = facilities.find(item=>item.id===facilityId)
   function chooseFacility(id) {
     const destination = facilities.find(item=>item.id===id)
@@ -179,6 +190,7 @@ function Explorer({data,back,onMapReady,initialPropertyId}) {
     controller.current?.neighbourhoodView(property,radius)
   }
   function changeRadius(distance) {
+    if (distance===20) changeBasemap('satellite')
     if (distance===radius) recenterNeighbourhood()
     else {
       setFacilityId('')
@@ -268,6 +280,7 @@ function Explorer({data,back,onMapReady,initialPropertyId}) {
     return matchesSearch && matchesHot && matchesType && matchesTransaction
   }).sort((first,second)=>portfolioRank(first)-portfolioRank(second))
   function openNeighbourhood() {
+    if (!selected || !details) return
     if (neighbourhood) {goBack(); return}
     rememberView()
     setNeighbourhood(true)
@@ -378,7 +391,7 @@ function Explorer({data,back,onMapReady,initialPropertyId}) {
     <div className={`explorer-stage ${showInterior ? 'explorer-building-interior' : showExteriorScene ? 'explorer-exterior-scene' : ''}`}>
       <Suspense fallback={<div className="map-status" role="status">Preparing the exploration environment…</div>}>
         {!issue && <div className="explorer-map-frame" hidden={showInterior || showExteriorScene}>
-          <EsriMap key={mapAttempt} {...{property,solar,controller,radius,facilities,facility,hoveredFacility,selected,basemap}} showNearby={neighbourhood} paused={showInterior || showExteriorScene || googleNearby} level={propertyPage && !neighbourhood ? level : 0}
+          <EsriMap key={mapAttempt} {...{property,solar,controller,radius,facilities,facility,hoveredFacility,selected,basemap}} frameDestinations={radiusDestinations} showNearby={neighbourhood} paused={showInterior || showExteriorScene || googleNearby} level={propertyPage && !neighbourhood ? level : 0}
             properties={data.properties} onSelect={neighbourhood ? recenterNeighbourhood : chooseProperty} onFloorClick={enterSelectedFloor} onFacility={chooseFacility} onFacilityHover={setHoveredFacility}
             onStatus={setMapStatus} onImageryStatus={setImageryStatus}/>
           {basemap==='satellite' && <SatelliteGrade solar={solar}/>}
@@ -433,7 +446,7 @@ function Explorer({data,back,onMapReady,initialPropertyId}) {
         <h2>{details ? <><span className="desktop-sheet-title">Property details</span><span className="mobile-sheet-title">{property.name}</span></> : 'John Christenbury'}</h2>
         <button className="mobile-sheet-toggle" aria-label={sheetCollapsed ? 'Expand property sheet' : 'Collapse property sheet'} aria-expanded={!sheetCollapsed} aria-controls={sheetId} onClick={()=>setSheetCollapsed(value=>!value)}><ChevronUp size={19}/></button>
         {details && <button className="mobile-sheet-close" aria-label="Close property details" onClick={closeProperty}><X size={19}/></button>}
-        <button className="portfolio-neighbourhood" onClick={openNeighbourhood}><MapPinned size={16}/> Neighbourhood</button>
+        {selected && details && <button className="portfolio-neighbourhood" onClick={openNeighbourhood}><MapPinned size={16}/> Neighbourhood</button>}
       </div>
       <div className="sheet-body" id={sheetId}>
       {details ? <>

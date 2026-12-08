@@ -21,7 +21,14 @@ function applyModelLighting(shader,atmosphere) {
   shader.setUniform('u_warmth',atmosphere.dawn+atmosphere.dusk)
 }
 
-function createPropertyPin() {
+function pinDimensions(touch,compact=false) {
+  if (compact) return touch ? {width:24,height:33} : {width:19,height:26}
+  return touch ? {width:28,height:38} : {width:23,height:31}
+}
+
+function createPropertyPin({
+  fill='#ea4335',outlineColor='#c72b1f',center='#b8170d'
+}={}) {
   const canvas = document.createElement('canvas')
   canvas.width = 56
   canvas.height = 76
@@ -34,13 +41,13 @@ function createPropertyPin() {
   outline.bezierCurveTo(21,1.5,26.5,7,26.5,14)
   outline.bezierCurveTo(26.5,22,17,28,14,37)
   outline.closePath()
-  ctx.fillStyle = '#ea4335'
+  ctx.fillStyle = fill
   ctx.fill(outline)
-  ctx.strokeStyle = '#c72b1f'
+  ctx.strokeStyle = outlineColor
   ctx.stroke(outline)
   ctx.beginPath()
   ctx.arc(14,14,5,0,2*Math.PI)
-  ctx.fillStyle = '#b8170d'
+  ctx.fillStyle = center
   ctx.fill()
   return canvas
 }
@@ -87,7 +94,7 @@ function floorShader(origin,up,referenceMaterials) {
   })
 }
 
-export default function EsriMap({properties,property,solar,onSelect,onFloorClick,onFacility,onFacilityHover,onStatus,onImageryStatus,onModelError,onModelReady,onOrbitChange,controller,facilities,radius,facility,hoveredFacility,selected,basemap,showNearby,level,paused=false}) {
+export default function EsriMap({properties,property,solar,onSelect,onFloorClick,onFacility,onFacilityHover,onStatus,onImageryStatus,onModelError,onModelReady,onOrbitChange,controller,facilities,frameDestinations=facilities,radius,facility,hoveredFacility,selected,basemap,showNearby,level,paused=false}) {
   const photorealistic = basemap==='photorealistic'
   const nightSkyVisible = solar.altitude < nightSkyAltitude
   const host = useRef(null)
@@ -96,7 +103,7 @@ export default function EsriMap({properties,property,solar,onSelect,onFloorClick
   const starField = useRef(null)
   const state = useRef(null)
   const callbacks = useRef(null)
-  callbacks.current = {onSelect,onFloorClick,onFacility,onFacilityHover,onStatus,onImageryStatus,onModelError,onModelReady,onOrbitChange,property,selected,basemap,level,showNearby,solar,facilities}
+  callbacks.current = {onSelect,onFloorClick,onFacility,onFacilityHover,onStatus,onImageryStatus,onModelError,onModelReady,onOrbitChange,property,selected,basemap,level,showNearby,solar,frameDestinations}
 
   useEffect(() => {
     let viewer
@@ -115,6 +122,8 @@ export default function EsriMap({properties,property,solar,onSelect,onFloorClick
     let pendingFeatureFocus
     const labels = new Map()
     const pinImage = createPropertyPin()
+    const mainPinImage = createPropertyPin({fill:'#fff',outlineColor:'#173b33',center:'#173b33'})
+    const modelPinImage = createPropertyPin({fill:'#3184ec',outlineColor:'#103d79',center:'#103d79'})
     const touch = matchMedia('(pointer:coarse)').matches
     const canvas = host.current
 
@@ -216,7 +225,7 @@ export default function EsriMap({properties,property,solar,onSelect,onFloorClick
           const pinPosition=Cartesian3.add(target,Cartesian3.multiplyByScalar(up,4,new Cartesian3()),new Cartesian3())
           amenityPin=viewer.entities.add({
             id:'amenity-focus',position:pinPosition,
-            billboard:{image:pinImage,width:touch ? 34 : 28,height:touch ? 46 : 38,verticalOrigin:VerticalOrigin.BOTTOM,disableDepthTestDistance:Infinity},
+            billboard:{image:pinImage,...pinDimensions(touch),verticalOrigin:VerticalOrigin.BOTTOM,disableDepthTestDistance:Infinity},
             label:{
               text:featureLabel ?? (feature==='entry'?'Ground-floor lobby':'Surface parking'),
               font:'600 13px system-ui',showBackground:true,backgroundColor:ink,
@@ -297,6 +306,26 @@ export default function EsriMap({properties,property,solar,onSelect,onFloorClick
       viewer.scene.requestRender()
     }
 
+    function updateMapMarkers() {
+      const {showNearby,property,selected}=callbacks.current
+      const markerModels=showNearby || !selected
+      const size=pinDimensions(touch)
+      for (const item of properties) {
+        const label=labels.get(item.id)
+        const main=showNearby && item.id===property.id
+        const modeled=showNearby && Boolean(item.overlay)
+        label.billboard.image=modeled ? modelPinImage : main ? mainPinImage : pinImage
+        label.billboard.distanceDisplayCondition=new DistanceDisplayCondition(
+          showNearby || item.mapOnly ? 0 : 700,Infinity
+        )
+        label.label.distanceDisplayCondition=new DistanceDisplayCondition(0,main ? Infinity : item.mapOnly ? 2800 : 23000)
+        label.label.pixelOffset=new Cartesian2(0,showNearby || item.mapOnly ? -size.height-4 : -11)
+        const model=models.get(item.id)
+        if (model) model.minimumPixelSize=markerModels ? 26 : 0
+      }
+      viewer.scene.requestRender()
+    }
+
     function identify(hit) {
       const id = hit?.id
       return typeof id === 'string' ? id : id?.id
@@ -359,7 +388,7 @@ export default function EsriMap({properties,property,solar,onSelect,onFloorClick
     function neighbourhoodView(item,radius) {
       ++flight
       unlockOrbit()
-      const points=[item,...callbacks.current.facilities]
+      const points=[item,...callbacks.current.frameDestinations]
       const lons=points.map(point=>point.lng)
       const lats=points.map(point=>point.lat)
       const padding=Math.max(.14,Math.min(radius / 20,1))
@@ -372,9 +401,12 @@ export default function EsriMap({properties,property,solar,onSelect,onFloorClick
       const leftInset=panelBounds && panelBounds.width < mapBounds.width / 2
         ? Math.max(0,panelBounds.right-mapBounds.left) / mapBounds.width : 0
       const westInset=(east-west)*leftInset / (1-leftInset)
+      const bottomInset=panelBounds && panelBounds.width >= mapBounds.width / 2
+        ? CesiumMath.clamp((mapBounds.bottom-panelBounds.top)/mapBounds.height,0,.55) : 0
+      const southInset=(north-south)*bottomInset / (1-bottomInset)
       viewer.camera.cancelFlight()
       viewer.camera.flyTo({
-        destination:Rectangle.fromDegrees(west-westInset,south,east,north),
+        destination:Rectangle.fromDegrees(west-westInset,south-southInset,east,north),
         orientation:{heading:0,pitch:-CesiumMath.PI_OVER_TWO,roll:0},
         duration:reducedMotion()?0:1.15
       })
@@ -382,7 +414,7 @@ export default function EsriMap({properties,property,solar,onSelect,onFloorClick
     }
 
     const active = {
-      viewer, pinImage, touch, stopAutoOrbit, flyTo, highlight, models, floorShaders, regional, nearby, neighbourhoodView, loadImagery, rotateBuilding, unlockOrbit, modelView, updateFloor, nearbyEntries:[],
+      viewer, pinImage, touch, stopAutoOrbit, flyTo, highlight, models, floorShaders, regional, nearby, neighbourhoodView, loadImagery, rotateBuilding, unlockOrbit, modelView, updateFloor, updateMapMarkers, nearbyEntries:[],
       stop:() => {flight++;viewer.camera.cancelFlight()},
       zoom:step => {
         stopAutoOrbit()
@@ -477,7 +509,7 @@ export default function EsriMap({properties,property,solar,onSelect,onFloorClick
       })
       viewer.scene.primitives.add(model)
       models.set(item.id,model)
-      viewer.scene.requestRender()
+      updateMapMarkers()
       if(pendingFeatureFocus?.item.id===item.id) {
         const {item:focusedItem,...focus}=pendingFeatureFocus
         pendingFeatureFocus=null
@@ -491,7 +523,7 @@ export default function EsriMap({properties,property,solar,onSelect,onFloorClick
           id:item.id,position:Cartesian3.fromDegrees(item.lng,item.lat,item.mapOnly ? 0 : 23),
           label:{text:item.name,font:'600 15px system-ui',showBackground:true,backgroundColor:activePinLabel.withAlpha(.96),
             style:LabelStyle.FILL,verticalOrigin:VerticalOrigin.BOTTOM,pixelOffset:new Cartesian2(0,item.mapOnly ? (touch ? -48 : -40) : -11),disableDepthTestDistance:Infinity,distanceDisplayCondition:new DistanceDisplayCondition(0,item.mapOnly ? 2800 : 23000)},
-          billboard:{image:pinImage,width:touch ? 34 : 28,height:touch ? 46 : 38,verticalOrigin:VerticalOrigin.BOTTOM,disableDepthTestDistance:Infinity,distanceDisplayCondition:new DistanceDisplayCondition(item.mapOnly ? 0 : 700,Infinity)}
+          billboard:{image:pinImage,...pinDimensions(touch),verticalOrigin:VerticalOrigin.BOTTOM,disableDepthTestDistance:Infinity,distanceDisplayCondition:new DistanceDisplayCondition(item.mapOnly ? 0 : 700,Infinity)}
         })
         labels.set(item.id,label)
 
@@ -550,7 +582,7 @@ export default function EsriMap({properties,property,solar,onSelect,onFloorClick
         if(!point) continue
         const text=entry.label.text?.getValue?.(viewer.clock.currentTime) ?? entry.label.text
         const width=Math.min(220,Math.max(72,String(text).length*7+14))
-        const offset=entry.label.pixelOffset?.clone?.() ?? new Cartesian2(0,touch?-47:-33)
+        const offset=new Cartesian2(0,-entry.billboard.height.getValue(viewer.clock.currentTime)-4)
         items.push({entry,x:point.x,y:point.y,width,height:22,offsetX:offset.x,offsetY:offset.y})
       }
       for(const [,propertyLabel] of labels) {
@@ -559,7 +591,7 @@ export default function EsriMap({properties,property,solar,onSelect,onFloorClick
         const point=viewer.scene.cartesianToCanvasCoordinates(position,new Cartesian2())
         if(!point) continue
         const text=propertyLabel.label.text?.getValue?.(viewer.clock.currentTime) ?? propertyLabel.label.text
-        items.push({x:point.x,y:point.y,width:Math.min(220,Math.max(72,String(text).length*7+14)),height:24,offsetX:0,offsetY:-11,obstacle:true})
+        items.push({x:point.x,y:point.y,width:Math.min(220,Math.max(72,String(text).length*7+14)),height:24,offsetX:0,offsetY:propertyLabel.label.pixelOffset.getValue(viewer.clock.currentTime).y,obstacle:true})
       }
       for(let pass=0;pass<18;pass++) {
         let moved=false
@@ -664,6 +696,7 @@ export default function EsriMap({properties,property,solar,onSelect,onFloorClick
 
   useEffect(() => {state.current?.highlight(selected)},[selected])
   useEffect(() => {state.current?.updateFloor()},[selected,level,photorealistic])
+  useEffect(() => {state.current?.updateMapMarkers()},[selected,property,showNearby,photorealistic])
 
   useEffect(() => {
     if (showNearby) state.current?.neighbourhoodView(property,radius)
@@ -675,36 +708,38 @@ export default function EsriMap({properties,property,solar,onSelect,onFloorClick
     const {viewer,pinImage,touch} = current
     const position = Cartesian3.fromDegrees(property.lng,property.lat)
     const boundary = !photorealistic && viewer.entities.add({position,ellipse:{
-      semiMajorAxis:radius*1000,semiMinorAxis:radius*1000,material:accent.withAlpha(.17),
+      semiMajorAxis:radius*1000,semiMinorAxis:radius*1000,material:accent.withAlpha(radius===20 ? .07 : .17),
       outline:true,outlineColor:accent,height:0
     }})
-    const site = viewer.entities.add({position,point:{pixelSize:13,color:accent,outlineColor:ink,outlineWidth:2}})
+    const size = pinDimensions(touch,true)
     const heightReference = photorealistic ? HeightReference.CLAMP_TO_3D_TILE : HeightReference.NONE
     const entries = facilities.map(item => viewer.entities.add({
       id:`poi:${item.id}`,position:Cartesian3.fromDegrees(item.lng,item.lat),
-      billboard:{image:pinImage,width:touch ? 32 : 22,height:touch ? 44 : 30,verticalOrigin:VerticalOrigin.BOTTOM,disableDepthTestDistance:Infinity,heightReference},
-      label:{text:item.name,font:'600 13px system-ui',showBackground:true,backgroundColor:ink,verticalOrigin:VerticalOrigin.BOTTOM,pixelOffset:new Cartesian2(0,touch ? -47 : -33),disableDepthTestDistance:Infinity,heightReference}
+      billboard:{image:pinImage,...size,verticalOrigin:VerticalOrigin.BOTTOM,disableDepthTestDistance:Infinity,heightReference},
+      label:{text:item.name,font:'600 13px system-ui',showBackground:true,backgroundColor:ink,verticalOrigin:VerticalOrigin.BOTTOM,pixelOffset:new Cartesian2(0,-size.height-4),disableDepthTestDistance:Infinity,heightReference}
     }))
     current.nearbyEntries=entries
     viewer.scene.requestRender()
     return () => {
       if (viewer.isDestroyed()) return
       if(current) current.nearbyEntries=[]
-      for (const entity of [boundary,site,...entries]) if(entity) viewer.entities.remove(entity)
+      for (const entity of [boundary,...entries]) if(entity) viewer.entities.remove(entity)
       viewer.scene.requestRender()
     }
   },[showNearby,photorealistic,property,radius,facilities])
 
   useEffect(() => {
-    const viewer = state.current?.viewer
-    if (!viewer || !showNearby) return
+    const current=state.current
+    if (!current || !showNearby) return
+    const {viewer,touch}=current
     for (const item of facilities) {
       const entity = viewer.entities.getById(`poi:${item.id}`)
       const isActive = item.id===facility?.id || item.id===hoveredFacility
-      entity.billboard.width = isActive ? 28 : 22
-      entity.billboard.height = isActive ? 38 : 30
+      const size=pinDimensions(touch,!isActive)
+      entity.billboard.width = size.width
+      entity.billboard.height = size.height
       entity.label.backgroundColor = isActive ? activePinLabel : ink
-      entity.label.pixelOffset = new Cartesian2(0,isActive ? -41 : -33)
+      entity.label.pixelOffset = new Cartesian2(0,-size.height-4)
     }
     viewer.scene.requestRender()
   },[showNearby,photorealistic,property,radius,facilities,facility,hoveredFacility])

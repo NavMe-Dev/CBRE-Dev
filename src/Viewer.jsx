@@ -27,7 +27,7 @@ class ViewerBoundary extends Component {
   }
 }
 
-function Building({floor, focus, choose, modelPath, hotspots}) {
+function Building({floor, focus, choose, modelPath, hotspots, onFloorClick}) {
   const {scene} = useGLTF(modelPath)
   const invalidate = useThree(state=>state.invalidate)
   const focusedSpot=hotspots.find(item=>item.id===focus)
@@ -70,14 +70,18 @@ function Building({floor, focus, choose, modelPath, hotspots}) {
   }, [model, floor, focus, focusBounds, invalidate])
 
   return <>
-    <primitive object={model} />
+    <primitive object={model} onClick={floor>0 && onFloorClick ? event=>{
+      if (event.delta>4 || !model.getObjectByName(`Floor_${floor}`)?.getObjectById(event.object.id)) return
+      event.stopPropagation()
+      onFloorClick(floor)
+    } : undefined}/>
     {floor === 0 && hotspots.map(spot => <mesh key={spot.id} position={[...spot.position]} onClick={event => { event.stopPropagation(); choose(spot.id) }}>
       <sphereGeometry args={[.34, 18, 12]} /><meshBasicMaterial color={focus === spot.id ? '#ffd393' : '#b97932'} />
     </mesh>)}
   </>
 }
 
-function Scene({floor,focus,choose,action,modelPath,hotspots,solar}) {
+function Scene({floor,focus,choose,action,modelPath,hotspots,solar,onFloorClick}) {
   const light = atmosphereFor(solar)
   const controls = useRef(null)
   const sunRef = useRef(null)
@@ -132,7 +136,7 @@ function Scene({floor,focus,choose,action,modelPath,hotspots,solar}) {
       <Lightformer intensity={1} color="#788c6d" position={[0,-4,5]} scale={[12,4,1]} />
     </Environment>
     <mesh receiveShadow rotation={[-Math.PI / 2,0,0]} position={[0,-1.16,0]}><planeGeometry args={[850,850]} /><meshStandardMaterial color="#b9c8b8" /></mesh>
-    <Building {...{floor,focus,choose,modelPath,hotspots}}/>
+    <Building {...{floor,focus,choose,modelPath,hotspots,onFloorClick}}/>
     <OrbitControls ref={controls} makeDefault target={initialTarget} enableDamping dampingFactor={.095} minDistance={23} maxDistance={190} maxPolarAngle={Math.PI / 2.03} />
   </>
 }
@@ -218,9 +222,9 @@ export default function Viewer({focus,onFocus,property,viewerBack,viewRequest=0}
       point:spot?.position,feature:spot?.id,featureLabel:spot?.title,focusRadii:spot?.radii
     })
   },[interior,spot,mapStatus,mapModelReady,property,viewRequest])
-  function showInterior() {
+  function showInterior(selectedFloor=activeFloor || 1) {
     onFocus('')
-    setFloor(activeFloor || 1)
+    setFloor(selectedFloor)
     setInterior(true)
   }
   function showExterior() {
@@ -286,7 +290,7 @@ export default function Viewer({focus,onFocus,property,viewerBack,viewRequest=0}
       <div className={`viewer-stage ${siteView ? 'viewer-site-stage' : ''}`}>
         {siteView ? <>
           <Suspense fallback={<LoadIndicator/>}>
-            <SiteMap {...{properties,property,solar,controller,basemap}} selected={property.id} showNearby={false} level={activeFloor}
+            <SiteMap {...{properties,property,solar,controller,basemap}} selected={property.id} showNearby={false} level={activeFloor} onFloorClick={showInterior}
               onStatus={setMapStatus} onImageryStatus={setImageryStatus} onModelReady={()=>setMapModelReady(true)} onModelError={()=>setMapStatus('unavailable')}/>
           </Suspense>
           {basemap==='satellite' && <SatelliteGrade solar={solar}/>}
@@ -301,13 +305,13 @@ export default function Viewer({focus,onFocus,property,viewerBack,viewRequest=0}
           <Suspense fallback={<LoadIndicator />}>
             <ModelReady onReady={markReady} modelPath={modelPath}/>
             <Canvas shadows frameloop="demand" aria-label={`Interactive conceptual exterior of ${property.name}`} dpr={[1,matchMedia('(pointer:coarse)').matches ? 1.15 : 1.6]} camera={{position:initialCamera.toArray(), fov:43, near:.2, far:420}} fallback={<div className="viewer-loading">WebGL is unavailable on this device.</div>}>
-              <Scene floor={activeFloor} focus={focus} choose={onFocus} {...{action,modelPath,hotspots,solar}} />
+              <Scene floor={activeFloor} focus={focus} choose={onFocus} onFloorClick={property.interiorModel ? showInterior : undefined} {...{action,modelPath,hotspots,solar}} />
             </Canvas>
 
           </Suspense>
         </ViewerBoundary>}
         <TimeControls {...timeControls}/>
-        {(siteView ? mapStatus==='ready' : ready) && property.interiorModel && <button ref={exteriorButton} className="button dark viewer-interior" type="button" onClick={showInterior}>
+        {(siteView ? mapStatus==='ready' : ready) && property.interiorModel && <button ref={exteriorButton} className="button dark viewer-interior" type="button" onClick={()=>showInterior()}>
           <Layers3 size={17}/> Explore Interior
         </button>}
         {(siteView ? mapStatus==='ready' : ready) && <><div className="viewer-tools" aria-label="Camera controls">{tools.map(({label,icon:Icon,run}) => <button key={label} type="button" title={label} aria-label={label} onClick={run}><Icon size={19}/></button>)}</div>

@@ -78,7 +78,7 @@ export default function App({embedded=false,onInspect,viewerBack,property=origin
       <div className="header-inner">
         <a className="brand" href="#" aria-label={`${property.name} home`}><img src="/images/cbre.svg" alt="CBRE" /><span>Property experience</span></a>
         <button className="menu-button" aria-label={menu ? 'Close navigation' : 'Open navigation'} aria-controls="navigation" aria-expanded={menu} onClick={() => setMenu(!menu)}>{menu ? <X /> : <Menu />}</button>
-        <nav id="navigation" className={menu ? 'open' : ''} aria-label="Main navigation">{navigation.map(([label, id]) => <a href={`#${id}`} key={id} onClick={() => setMenu(false)}>{label}</a>)}<a className="button dark" href="#contact" onClick={() => setMenu(false)}>Enquire</a></nav>
+        <nav id="navigation" className={menu ? 'open' : ''} aria-label="Main navigation">{navigation.filter(([, id]) => id!=='amenities' || buildingAmenities.length>0).map(([label, id]) => <a href={`#${id}`} key={id} onClick={() => setMenu(false)}>{label}</a>)}<a className="button dark" href="#contact" onClick={() => setMenu(false)}>Enquire</a></nav>
       </div>
     </header>}
     <main id="main">
@@ -114,13 +114,13 @@ export default function App({embedded=false,onInspect,viewerBack,property=origin
           {original && <div><dd>6.5 <small>/ 1,000 SF</small></dd><dt>Parking ratio · CBRE listing</dt></div>}
         </dl>
       </section>}
-      <section id="amenities" className="shell section">
+      {buildingAmenities.length>0 && <section id="amenities" className="shell section">
         <p className="eyebrow">On site</p><h2>Property amenities</h2>
         <div className="amenity-grid">{buildingAmenities.map((amenity, i) => {const Icon = amenityIcons[i % amenityIcons.length]; return <article key={amenity.id}>
           <Icon size={27} strokeWidth={1.5} /><h3>{amenity.title}</h3>{amenity.body && <p>{amenity.body}</p>}
           <button className="text-link" onClick={() => inspect(amenity.id)}>Locate in 3D</button>
         </article>})}</div>
-      </section>
+      </section>}
       {!embedded && <section id="location" className="location" aria-labelledby="location-title"><div className="shell section location-grid"><div>
         <p className="eyebrow">Charlotte, North Carolina</p><h2 id="location-title">{property.area}</h2>
         <p>{property.address}</p>

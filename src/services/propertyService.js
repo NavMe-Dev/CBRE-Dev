@@ -25,6 +25,7 @@ export function mergeCatalog(catalog, bundled) {
     ...catalog,
     properties:properties.map(property=>{
       const defaults=bundledProperties.get(property.id)
+      if (property.mapOnly && defaults?.exterior) return defaults
       return {
         ...property,
         amenities:property.amenities ?? defaults?.amenities,

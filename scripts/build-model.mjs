@@ -826,3 +826,186 @@ for(const dz of [-1.6,-.55,.55,1.6]) {
 }
 batch(amenities)
 await exportScene('camp-north-end-suite-310',campOffice)
+
+const {fortMillWidth,fortMillDepth,fortMillRise,fortMillLevels}=await import('../src/three/fortMill.js')
+Object.assign(materials,Object.fromEntries(Object.entries({
+  millBrick:['#985d47',.88,0], millBrickShade:['#835344',.9,0],
+  millStone:['#c9bdab',.87,0], millTrim:['#d8d5c8',.76,0],
+  millFrame:['#555855',.51,.19], millRoof:['#deded6',.9,0],
+  millGlass:['#7099a5',.25,.16], millGlassShade:['#517c88',.25,.17],
+  millWall:['#eee8de',.91,0], millBlue:['#356b7c',.85,0], millOak:['#bb976f',.71,0],
+  millSeat:['#71939b',.83,0], millVinyl:['#b9b5a8',.88,0], millAccent:['#8ba694',.87,0],
+  millDoor:['#809ba2',.58,0], millLight:['#fff0ce',.71,0]
+}).map(([name,[color,roughness,metalness]])=>[name,new MeshStandardMaterial({name,color,roughness,metalness})])))
+materials.millLight.emissive.set('#fff0d2')
+materials.millLight.emissiveIntensity=.35
+
+function millPane(group,x,y,z,w,h,axis,sign,index) {
+  const piece=(mat,offset,span,height,depth,yMid=y,along=0)=>{
+    if(axis==='front') box(group,mat,x+along,yMid,z+offset*sign,span,height,depth)
+    else box(group,mat,x+offset*sign,yMid,z+along,depth,height,span)
+  }
+  piece('millTrim',.05,w+.15,h+.13,.13)
+  piece(index%5===1 ? 'millGlassShade' : 'millGlass',.132,w,h,.055)
+  for(const along of [-w/2,0,w/2]) piece('millFrame',.164,.047,h+.03,.054,y,along)
+  piece('millFrame',.167,w,.048,.053,y-h*.26)
+}
+
+const millSite=new Scene()
+const millBuilding=makeGroup('Building',millSite)
+for(let index=0;index<3;index++) {
+  const floor=makeGroup(`Floor_${index+1}`,millBuilding)
+  floor.position.y=index*fortMillRise
+  const ground=index===0
+  const finish=ground ? 'millStone' : 'millBrick'
+  const y=fortMillRise/2
+  const halfW=fortMillWidth/2,halfD=fortMillDepth/2
+  box(floor,finish,0,y,0,fortMillWidth,fortMillRise,fortMillDepth)
+  box(floor,'millBrickShade',27.1,y,-2.6,2.9,fortMillRise,8.05)
+  box(floor,'millBrick',24.8,y,18.55,4.2,fortMillRise,.31)
+  for(const sign of [-1,1]) {
+    for(let column=0;column<10;column++) {
+      const x=-24.4+column*5.02
+      if(sign===1 && column>7) continue
+      millPane(floor,x,y+.31,sign*halfD,ground ? 4.18 : 3.37,ground ? 2.83 : 1.94,'front',sign,column+index)
+    }
+    for(let column=0;column<7;column++) {
+      const z=-15.9+column*5.19
+      if(sign===1 && column===2) continue
+      millPane(floor,sign*halfW,y+.29,z,ground ? 3.25 : 2.66,ground ? 2.68 : 1.9,'side',sign,column+index)
+    }
+    for(const section of [.32,3.67]) {
+      box(floor,'millTrim',0,section,sign*18.56,53.85,.075,.065)
+      box(floor,'millTrim',sign*27.06,section,0,.065,.075,36.85)
+    }
+  }
+  const portal=makeGroup('Entrance_Glazing',floor)
+  box(portal,'millBrickShade',19.05,y,18.67,7,fortMillRise,.28)
+  for(let column=0;column<4;column++) {
+    const x=16.5+column*1.61
+    millPane(portal,x,ground ? 1.58 : y+.18,18.84,1.5,ground ? 3.03 : 2.82,'front',1,column)
+  }
+  if(ground) {
+    box(portal,'millTrim',19,3.34,21.1,12.3,.43,5.9)
+    box(portal,'millFrame',19,3.09,21.4,12.16,.11,5.3)
+    for(const x of [13.5,24.4]) box(portal,'millStone',x,1.58,23.61,.38,3.17,.4)
+    for(const x of [15.1,18.7,22.6]) box(portal,'millLight',x,3.015,22.2,.69,.04,.22)
+    box(portal,'millTrim',19,.075,23.25,13.9,.15,7.6)
+  }
+  batch(portal)
+  batch(floor)
+}
+const millRoof=makeGroup('Roof',millBuilding)
+const roofY=3*fortMillRise
+box(millRoof,'millRoof',0,roofY+.08,0,53.85,.19,36.88)
+for(const x of [-27,27]) box(millRoof,'millBrick',x,roofY+.44,0,.27,.73,37.12)
+for(const z of [-18.53,18.53]) box(millRoof,'millBrick',0,roofY+.44,z,54.25,.73,.27)
+box(millRoof,'millBrickShade',1,roofY+.74,-1.8,28.8,1.4,21)
+box(millRoof,'millRoof',1,roofY+1.46,-1.8,29,.14,21.1)
+for(const [x,z] of [[-8,1],[-2,1],[4,1],[10,-5],[-10,-6]]) {
+  box(millRoof,'millFrame',x,roofY+1.68,z,3.1,.84,1.9)
+  box(millRoof,'millTrim',x,roofY+2.12,z,3.2,.09,1.98)
+}
+batch(millRoof)
+
+const connector=makeGroup('Hospital_Connector',millSite)
+box(connector,'millStone',-18.6,.48,-23.15,5.9,.95,10)
+box(connector,'millRoof',-18.6,4.1,-23.15,6.05,.32,10)
+for(const side of [-1,1]) {
+  box(connector,'millGlass',-18.6+side*2.87,2.57,-23.15,.16,2.74,9.9)
+  for(let index=0;index<7;index++) box(connector,'millFrame',-18.6+side*2.97,2.57,-27.8+index*1.52,.082,2.9,.087)
+}
+batch(connector)
+await exportScene('fort-mill-on-campus-overlay',millSite)
+const millLandscape=makeGroup('Arrival_and_Parking',millSite)
+box(millLandscape,'lawn',0,-.19,12.5,110,.34,112)
+box(millLandscape,'road',0,-.014,38,88,.08,25)
+box(millLandscape,'campPaving',0,.08,26.1,64,.16,2.7)
+for(let index=0;index<22;index++) {
+  const x=-38+index*3.48
+  for(const z of [30.5,45.4]) box(millLandscape,'stripes',x,.032,z,.075,.018,4.89)
+}
+for(const [index,[x,z,height]] of [[-28,22,4.5],[-18,23.9,3.65],[32,22,4.25],[-39,-14,5.2],[35,-14,4.9]].entries()) tree(millLandscape,x,z,height,index)
+batch(millLandscape)
+await exportScene('fort-mill-on-campus',millSite)
+
+function millChair(group,x,z,finish='millSeat') {
+  box(group,finish,x,.47,z,.52,.13,.51)
+  box(group,finish,x,.72,z-.22,.49,.43,.09)
+  for(const dx of [-.18,.18]) for(const dz of [-.17,.17]) box(group,'millFrame',x+dx,.22,z+dz,.045,.41,.047)
+}
+
+for(const [number,plan] of Object.entries(fortMillLevels)) {
+  const interior=new Scene()
+  const shell=makeGroup('Interior_Shell',interior)
+  campSlab(shell,'millVinyl',plan.perimeter,0)
+  for(const [x,z,w,d] of plan.walls) {
+    box(shell,'millWall',x,1.49,z,w,2.98,d)
+    box(shell,'millAccent',x,.055,z,w+.016,.11,d+.016)
+  }
+  for(let index=0;index<plan.perimeter.length;index++) {
+    const [ax,az]=plan.perimeter[index], [bx,bz]=plan.perimeter[(index+1)%plan.perimeter.length]
+    const width=Math.hypot(bx-ax,bz-az)
+    const angle=-Math.atan2(bz-az,bx-ax)
+    const panel=new BoxGeometry(width,.74,.27).rotateY(angle)
+    mesh(shell,'millStone',panel,(ax+bx)/2,.37,(az+bz)/2)
+    const glass=new BoxGeometry(width,2.22,.14).rotateY(angle)
+    mesh(shell,'millGlass',glass,(ax+bx)/2,1.85,(az+bz)/2)
+    const count=Math.ceil(width/2.6)
+    for(let bar=0;bar<=count;bar++) {
+      const t=bar/count
+      box(shell,'millFrame',ax+(bx-ax)*t,1.87,az+(bz-az)*t,.071,2.24,.071)
+    }
+  }
+  batch(shell)
+  const floortop=makeGroup('Ceiling',interior)
+  box(floortop,'ceiling',0,3.04,0,54,.14,37)
+  for(let column=-3;column<=3;column++) for(let row=-3;row<=3;row++) {
+    box(floortop,'lamp',column*7.2,2.955,row*4.7,1.34,.035,.31)
+  }
+  batch(floortop)
+  const fitout=makeGroup('Furniture',interior)
+  for(const [kind,x,z] of plan.furniture) {
+    if(kind==='lounge') {
+      millChair(fitout,x-.52,z)
+      millChair(fitout,x+.52,z)
+    } else {
+      const island=kind==='island'
+      box(fitout,'millTrim',x,.48,z,island ? 2.13 : 2.5,.92,.9)
+      box(fitout,'millOak',x,.97,z,island ? 2.3 : 2.66,.09,1.17)
+      if(island) {
+        box(fitout,'millDoor',x+.73,1.018,z,.36,.03,.34)
+        box(fitout,'millFrame',x+.73,1.14,z-.15,.051,.23,.057)
+      } else {
+        for(const side of [-1,1]) {
+          millChair(fitout,x+side*.65,z+.96)
+          box(fitout,'screen',x+side*.65,1.18,z-.24,.43,.27,.05)
+        }
+      }
+    }
+  }
+  for(const {kind,bounds:[x,z,w,d]} of plan.features) {
+    if(kind==='exam') {
+      box(fitout,'millFrame',x,.26,z,.43,.52,d*.68)
+      box(fitout,'millBlue',x,.55,z,w,.18,d)
+      box(fitout,'millWall',x,.657,z+d*.24,w*.93,.065,d*.47)
+    } else if(kind==='lift') {
+      for(const offset of [-.83,.83]) {
+        box(fitout,'millTrim',x+offset,1.11,z,1.52,2.22,.35)
+        box(fitout,'millDoor',x+offset,1.09,z-.2,1.32,2.1,.08)
+        box(fitout,'millFrame',x+offset,1.09,z-.25,.024,2.05,.021)
+      }
+    } else if(kind==='stairs') {
+      for(let step=0;step<10;step++) {
+        const height=(step+1)*.168
+        box(fitout,'millStone',x,height/2,z-d/2+(step+.5)*d/10,w,height,d/10+.012)
+      }
+    }
+  }
+  if(number==='1') {
+    box(fitout,'millBlue',24.8,.49,9.45,2.35,.98,.57)
+    box(fitout,'millOak',24.8,1.02,9.45,2.55,.08,.68)
+  }
+  batch(fitout)
+  await exportScene(`fort-mill-floor-${number}`,interior)
+}

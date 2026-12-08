@@ -87,7 +87,7 @@ function floorShader(origin,up,referenceMaterials) {
   })
 }
 
-export default function EsriMap({properties,property,solar,onSelect,onFacility,onFacilityHover,onStatus,onImageryStatus,onModelError,onModelReady,onOrbitChange,controller,facilities,radius,facility,hoveredFacility,selected,basemap,showNearby,level,paused=false}) {
+export default function EsriMap({properties,property,solar,onSelect,onFloorClick,onFacility,onFacilityHover,onStatus,onImageryStatus,onModelError,onModelReady,onOrbitChange,controller,facilities,radius,facility,hoveredFacility,selected,basemap,showNearby,level,paused=false}) {
   const photorealistic = basemap==='photorealistic'
   const nightSkyVisible = solar.altitude < nightSkyAltitude
   const host = useRef(null)
@@ -96,7 +96,7 @@ export default function EsriMap({properties,property,solar,onSelect,onFacility,o
   const starField = useRef(null)
   const state = useRef(null)
   const callbacks = useRef(null)
-  callbacks.current = {onSelect,onFacility,onFacilityHover,onStatus,onImageryStatus,onModelError,onModelReady,onOrbitChange,property,selected,basemap,level,showNearby,solar,facilities}
+  callbacks.current = {onSelect,onFloorClick,onFacility,onFacilityHover,onStatus,onImageryStatus,onModelError,onModelReady,onOrbitChange,property,selected,basemap,level,showNearby,solar,facilities}
 
   useEffect(() => {
     let viewer
@@ -297,23 +297,37 @@ export default function EsriMap({properties,property,solar,onSelect,onFacility,o
       viewer.scene.requestRender()
     }
 
-    function identify(position) {
-      const id = viewer.scene.pick(position)?.id
+    function identify(hit) {
+      const id = hit?.id
       return typeof id === 'string' ? id : id?.id
     }
 
     const handler = new ScreenSpaceEventHandler(viewer.scene.canvas)
     handler.setInputAction(({endPosition}) => {
-      const id = identify(endPosition)
+      const id = identify(viewer.scene.pick(endPosition))
       highlight(id)
       if (callbacks.current.showNearby) callbacks.current.onFacilityHover(id?.startsWith('poi:') ? id.slice(4) : '')
     },ScreenSpaceEventType.MOUSE_MOVE)
     handler.setInputAction(({position}) => {
-      const id = identify(position)
-      if (id?.startsWith('poi:')) {callbacks.current.onFacility(id.slice(4));return}
+      const hit = viewer.scene.pick(position)
+      const id = identify(hit)
+      const {selected,level,showNearby,onFloorClick,onSelect,onFacility}=callbacks.current
+      if (id?.startsWith('poi:')) {onFacility(id.slice(4));return}
       const picked = properties.find(item => item.id === id)
       if (!picked) return
-      callbacks.current.onSelect?.(picked.id)
+      const band=floorShaders.get(id)
+      if (!showNearby && onFloorClick && picked.interiorModel && id===selected && level>0 &&
+          band?.buildingNodes.has(hit?.detail?.node) && viewer.scene.pickPositionSupported) {
+        const point=viewer.scene.pickPosition(position)
+        if (point) {
+          const height=Cartesian3.dot(Cartesian3.subtract(point,band.center,new Cartesian3()),band.up)
+          if (height>(level-1)*band.rise && height<level*band.rise) {
+            onFloorClick(level)
+            return
+          }
+        }
+      }
+      onSelect?.(picked.id)
     },ScreenSpaceEventType.LEFT_CLICK)
 
     function regional() {
@@ -439,7 +453,8 @@ export default function EsriMap({properties,property,solar,onSelect,onFacility,o
       const shader=floorShader(center,up,item.id==='three-resource-square')
       applyModelLighting(shader,atmosphereFor(callbacks.current.solar))
       model.customShader=shader
-      floorShaders.set(item.id,{shader,rise:item.floorRise ?? 3.66})
+      const buildingNodes=new WeakSet()
+      floorShaders.set(item.id,{shader,rise:item.floorRise ?? 3.66,center,up,buildingNodes})
       updateFloor()
       model.errorEvent.addEventListener(() => {
         if (alive) {
@@ -449,6 +464,13 @@ export default function EsriMap({properties,property,solar,onSelect,onFacility,o
       })
       model.readyEvent.addEventListener(() => {
         if (alive) {
+          // Cesium model picks report the runtime node for the hit primitive.
+          const collect = node => {
+            if (!node) return
+            buildingNodes.add(node)
+            for (let index=0;index<node.children.length;index++) collect(node.getChild(index))
+          }
+          collect(model.getNode('Building')?._runtimeNode)
           canvas.dataset.loadedModels = [...models].filter(([,entry])=>entry.ready).map(([key])=>key).join(',')
           callbacks.current.onModelReady?.(item.id)
         }

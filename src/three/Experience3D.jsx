@@ -7,6 +7,7 @@ import {ChevronDown,ChevronLeft,ChevronRight,ChevronUp,Compass,MapPin,RotateCcw}
 import {fixedWalls,objects,rooms as sampleRooms} from './layout'
 import {resourceSquare} from './resourceSquare'
 import {campLevels} from './campNorthEnd'
+import {fortMillLevels} from './fortMill'
 import ResourceSquareModel from './ResourceSquareModel'
 import FloorPlan,{FloorViewToolbar,roomBounds} from './FloorPlan'
 import BuildingFloors from './BuildingFloors'
@@ -122,7 +123,7 @@ function Fountain({origin,water,solar}) {
   </points>
 }
 
-function Model({url,interior,level,view,solar}) {
+function Model({url,interior,level,view,solar,onFloorClick}) {
   const {scene} = useGLTF(url)
   const copy = useMemo(() => {
     const root = scene.clone(true)
@@ -185,7 +186,11 @@ function Model({url,interior,level,view,solar}) {
   const origin = useMemo(()=>fountain ? fountain.getWorldPosition(new Vector3()) : null,[fountain])
   if (fountain) fountain.visible=false
   return <>
-    <primitive object={copy}/>
+    <primitive object={copy} onClick={!interior && level>0 && onFloorClick ? event=>{
+      if (event.delta>4 || !copy.getObjectByName(`Floor_${level}`)?.getObjectById(event.object.id)) return
+      event.stopPropagation()
+      onFloorClick(level)
+    } : undefined}/>
     {origin && <Fountain {...{origin,solar}} water={copy.getObjectByName('pond')?.material}/>}
   </>
 }
@@ -391,15 +396,15 @@ function DollhouseCamera({layout,action}) {
   </>
 }
 
-function Viewport({property,interior,solar,level,destination,move,look,command,onArrive,view,selected,playerState,entryPose,onReady,layout,rooms,roomTags,renderFrame,dollhouseAction}) {
-  const url = interior ? property.interiorModel : property.exterior
+function Viewport({property,interior,solar,level,destination,move,look,command,onArrive,view,selected,playerState,entryPose,onReady,layout,rooms,roomTags,renderFrame,dollhouseAction,onFloorClick}) {
+  const url = interior ? (property.interiorModels?.[level] ?? property.interiorModel) : property.exterior
   const compact = matchMedia('(pointer:coarse)').matches
   return <Canvas key={view} onCreated={({gl,invalidate})=>{gl.localClippingEnabled=true;renderFrame.current=invalidate}} shadows="percentage" dpr={[1,compact ? 1.15 : 1.45]} frameloop={interior && view==='walk' && !compact ? 'always' : 'demand'}
     camera={{position:interior ? (view==='walk' ? [layout?.arrival.x ?? 0,1.61+(layout?.elevation ?? 0),layout?.arrival.z ?? 0] : dollhousePosition) : resetView, fov:interior ? view==='walk' ? 56 : 67 : 38,near:.05,far:550}}
     fallback={<SceneMessage onReady={onReady}>WebGL is unavailable on this device.</SceneMessage>}>
     <FirstFrame onReady={onReady}/>
     <Lighting {...{solar,interior,layout,compact,view}} />
-    {layout===resourceSquare ? <ResourceSquareModel view={view}/> : <Model url={url} interior={interior} level={level} view={view} solar={solar}/>}
+    {layout===resourceSquare ? <ResourceSquareModel view={view}/> : <Model url={url} interior={interior} level={level} view={view} solar={solar} onFloorClick={onFloorClick}/>}
     {interior ? <>
       {!layout && <OfficeAisle/>}
       {view==='walk' && !layout && <mesh receiveShadow position={[0,-.13,7.8]} rotation={[-Math.PI/2,0,0]}><planeGeometry args={[29,13]} /><meshStandardMaterial color="#657366" /></mesh>}
@@ -463,9 +468,13 @@ function RoomHighlight({bounds,elevation=0}) {
   </mesh>
 }
 
-export default function Experience3D({property,solar,interior,level,onLevel,onFloorEnter,onEnter,entryPose,onReady,startWithFloor,initialView,interiorBack}) {
+export default function Experience3D({property,solar,interior,level,onLevel,onFloorClick,onEnter,entryPose,onReady,startWithFloor,initialView,interiorBack}) {
   const activeLevel = interior ? level || 1 : level
-  const layout=interior ? property.id==='camp-north-end' ? campLevels[activeLevel] : property.id==='three-resource-square' ? resourceSquare : null : null
+  const layout=interior ? {
+    'camp-north-end':campLevels[activeLevel],
+    'fort-mill-on-campus':fortMillLevels[activeLevel],
+    'three-resource-square':resourceSquare
+  }[property.id] : null
   const rooms=layout?.rooms ?? sampleRooms
   const roomTags = useRef(null)
   const [view,setView] = useState(initialView ?? (startWithFloor && !layout ? 'plan' : 'walk'))
@@ -574,9 +583,9 @@ export default function Experience3D({property,solar,interior,level,onLevel,onFl
       }}
       onLostPointerCapture={() => {drag.current=null}}
     >
-      <ModelBoundary key={reload} onReady={onReady} retry={() => {useGLTF.clear(interior ? property.interiorModel : property.exterior);setReload(n=>n+1)}}>
+      <ModelBoundary key={reload} onReady={onReady} retry={() => {useGLTF.clear(interior ? (property.interiorModels?.[activeLevel] ?? property.interiorModel) : property.exterior);setReload(n=>n+1)}}>
         <Suspense fallback={<div className="map-status" role="status">Loading 3D geometry…</div>}>
-          <Viewport {...{property,interior,solar,destination,move,look,command,view,selected,onArrive,playerState,entryPose,onReady,layout,rooms,roomTags,renderFrame,dollhouseAction}} level={activeLevel} />
+          <Viewport {...{property,interior,solar,destination,move,look,command,view,selected,onArrive,playerState,entryPose,onReady,layout,rooms,roomTags,renderFrame,dollhouseAction,onFloorClick}} level={activeLevel} />
         </Suspense>
       </ModelBoundary>
       {interior && view==='dollhouse' && <div ref={roomTags} className="dollhouse-room-tags" role="group" aria-label="Room pins">
@@ -585,7 +594,7 @@ export default function Experience3D({property,solar,interior,level,onLevel,onFl
     </div>}
     {interior && view==='dollhouse' && <FloorViewToolbar name="dollhouse"
       onZoom={zoom=>setDollhouseAction({zoom})} onReset={()=>setDollhouseAction({zoom:0})}/>}
-    {!interior && <BuildingFloors {...{property,level,onLevel,onFloorEnter,onEnter}}/>}
+    {!interior && <BuildingFloors {...{property,level,onLevel,onEnter}}/>}
     {!interior ? <div className="local-actions overlay-panel">
       <button onClick={() => setCommand({kind:exteriorHome})} aria-label="Reset exterior camera"><RotateCcw size={17}/> Reset view</button>
       <button onClick={() => setCommand({kind:exteriorHome==='garden' ? 'front' : 'rear'})}>

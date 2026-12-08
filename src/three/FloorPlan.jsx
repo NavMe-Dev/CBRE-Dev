@@ -42,6 +42,7 @@ function PlanFixtures({layout}) {
     </g>)}
     {layout.features?.map(({kind,bounds:[x,z,w,d]})=><g key={kind} className="plan-core">
       <rect x={x-w/2} y={z-d/2} width={w} height={d}/>
+      {kind==='lift' && <path d={`M ${x-w/2} ${z-d/2} l ${w} ${d} M ${x-w/2} ${z+d/2} l ${w} ${-d} M ${x} ${z-d/2} v ${d}`}/>}
       {kind==='stairs' && <path d={Array.from({length:7},(_,index)=>{
         const step=x-w/2+(index+1)*w/8
         return `M ${step} ${z-d/2} V ${z+d/2}`

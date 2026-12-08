@@ -53,12 +53,12 @@ function usePortfolio() {
   return {...result,retry:() => {setResult({data:null,error:false});retry(value=>value+1)}}
 }
 
-function Details({property,expanded,inside,level,onLevel,onFloorEnter,onEnter,onExterior,onInspect}) {
+function Details({property,expanded,inside,level,onLevel,onEnter,onExterior,onInspect}) {
   return <section className="selected-property overlay-panel" aria-label="Selected property">
     <div className="selected-area"><MapPin size={15}/>{property.area}</div>
     <h2>{property.name}</h2>
     {expanded && (inside ? <button className="platform-secondary building-exterior-button" onClick={onExterior}><Building2 size={17}/> Back to Exterior</button> :
-      property.interiorModel && <BuildingFloors inline {...{property,level,onLevel,onFloorEnter,onEnter}}/>)}
+      property.interiorModel && <BuildingFloors inline {...{property,level,onLevel,onEnter}}/>)}
     {property.photo && <img className="property-panel-photo" src={property.photo} alt={property.name} loading="lazy"/>}
     <p>{property.address}</p>
     <dl><div><dt>Property type</dt><dd>{property.type}</dd></div>
@@ -68,7 +68,7 @@ function Details({property,expanded,inside,level,onLevel,onFloorEnter,onEnter,on
     {!inside && property.amenityTargets?.canopy && <div className="property-actions">
       <button className="platform-secondary" onClick={()=>onInspect('canopy')}>View Keswick canopy</button>
     </div>}
-    {property.interiorLabel && property.floorPlan && <p><a href={property.floorPlan} target="_blank" rel="noreferrer">{property.floorPlanLabel}</a></p>}
+    {property.id!=='fort-mill-on-campus' && property.interiorLabel && property.floorPlan && <p><a href={property.floorPlan} target="_blank" rel="noreferrer">{property.floorPlanLabel}</a></p>}
     {property.mapOnly && <p><a href={directionsLink(undefined,property.address)} target="_blank" rel="noreferrer">Get directions <ArrowUpRight size={14}/></a></p>}
     {!property.interiorModel && <div className="interior-availability"><span>Interior tours</span><strong>Coming soon</strong></div>}
   </section>
@@ -255,7 +255,7 @@ function Explorer({data,back,onMapReady,initialPropertyId}) {
   },[mapStatus])
 
   const hotPropertyNames = new Set(['The Live Oak Building','8845 Red Oak Boulevard','Three Resource Square'])
-  const portfolioOrder = ['three-resource-square','camp-north-end']
+  const portfolioOrder = ['three-resource-square','fort-mill-on-campus','camp-north-end']
   const portfolioRank = item => {
     const rank = portfolioOrder.indexOf(item.propertyId ?? item.id)
     return rank < 0 ? portfolioOrder.length : rank
@@ -307,6 +307,8 @@ function Explorer({data,back,onMapReady,initialPropertyId}) {
     setLevel(floor=>selectedFloor ?? (floor || 1))
     setInside(true)
   }
+
+  const enterSelectedFloor = floor=>enterInterior('walk',floor)
 
   function openTour(view) {
     exploreBuilding()
@@ -377,7 +379,7 @@ function Explorer({data,back,onMapReady,initialPropertyId}) {
       <Suspense fallback={<div className="map-status" role="status">Preparing the exploration environment…</div>}>
         {!issue && <div className="explorer-map-frame" hidden={showInterior || showExteriorScene}>
           <EsriMap key={mapAttempt} {...{property,solar,controller,radius,facilities,facility,hoveredFacility,selected,basemap}} showNearby={neighbourhood} paused={showInterior || showExteriorScene || googleNearby} level={propertyPage && !neighbourhood ? level : 0}
-            properties={data.properties} onSelect={neighbourhood ? recenterNeighbourhood : chooseProperty} onFacility={chooseFacility} onFacilityHover={setHoveredFacility}
+            properties={data.properties} onSelect={neighbourhood ? recenterNeighbourhood : chooseProperty} onFloorClick={enterSelectedFloor} onFacility={chooseFacility} onFacilityHover={setHoveredFacility}
             onStatus={setMapStatus} onImageryStatus={setImageryStatus}/>
           {basemap==='satellite' && <SatelliteGrade solar={solar}/>}
         </div>}
@@ -391,7 +393,7 @@ function Explorer({data,back,onMapReady,initialPropertyId}) {
       </Suspense>
       {showLocalBuilding && <Suspense fallback={<div className="map-status" role="status">Loading the 3D model…</div>}>
         <LocalBuilding key={`${property.id}:${showInterior}`} {...{property,solar,level,interiorBack}} interior={showInterior} initialView={interiorView}
-          onLevel={setLevel} onFloorEnter={floor=>enterInterior('walk',floor)} onEnter={()=>enterInterior()} onReady={markSceneReady}/>
+          onLevel={setLevel} onFloorClick={property.interiorModel ? enterSelectedFloor : undefined} onEnter={()=>enterInterior()} onReady={markSceneReady}/>
       </Suspense>}
       {showInterior && <button className="mobile-back-map platform-secondary" onClick={()=>{setInside(false);content.current?.scrollTo({top:0,behavior:'instant'})}}><ArrowLeft size={17}/> Back to Exterior</button>}
       <TimeControls {...timeControls}/>
@@ -440,7 +442,7 @@ function Explorer({data,back,onMapReady,initialPropertyId}) {
           {property.interiorModel ? <button className="platform-secondary" onClick={()=>openTour('walk')}><Building2 size={16}/> Explore Interior</button> : <button className="platform-secondary" disabled><Building2 size={16}/> Interior view — Coming soon</button>}
           <button className="platform-secondary" onClick={viewPropertyDetails}>Property Details</button>
         </div>}
-        <Details {...{property,inside,level}} expanded={propertyPage} onLevel={setLevel} onFloorEnter={floor=>enterInterior('walk',floor)} onEnter={()=>enterInterior()} onExterior={()=>setInside(false)} onInspect={inspectBuilding}/>
+        <Details {...{property,inside,level}} expanded={propertyPage} onLevel={setLevel} onEnter={()=>enterInterior()} onExterior={()=>setInside(false)} onInspect={inspectBuilding}/>
       </> : <>
           <label className="portfolio-search"><Search size={16}/><input type="search" placeholder="Search property or address" aria-label="Search properties" value={search} onChange={event=>setSearch(event.target.value)}/></label>
           <div className="portfolio-quick-filters" aria-label="Portfolio status filters">

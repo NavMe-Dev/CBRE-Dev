@@ -62,13 +62,14 @@ function Details({property,expanded,inside,level,onLevel,onFloorEnter,onEnter,on
     {property.photo && <img className="property-panel-photo" src={property.photo} alt={property.name} loading="lazy"/>}
     <p>{property.address}</p>
     <dl><div><dt>Property type</dt><dd>{property.type}</dd></div>
-      <div><dt>Stories</dt><dd>{property.floorCount}</dd></div>
+      {property.floorCount && <div><dt>Stories</dt><dd>{property.floorCount}</dd></div>}
       {property.size && <div><dt>Building area</dt><dd>{property.size}</dd></div>}
-      <div><dt>Year built</dt><dd>{property.built}</dd></div></dl>
+      {property.built && <div><dt>Year built</dt><dd>{property.built}</dd></div>}</dl>
     {!inside && property.amenityTargets?.canopy && <div className="property-actions">
       <button className="platform-secondary" onClick={()=>onInspect('canopy')}>View Keswick canopy</button>
     </div>}
     {property.interiorLabel && property.floorPlan && <p><a href={property.floorPlan} target="_blank" rel="noreferrer">{property.floorPlanLabel}</a></p>}
+    {property.mapOnly && <p><a href={directionsLink(undefined,property.address)} target="_blank" rel="noreferrer">Get directions <ArrowUpRight size={14}/></a></p>}
     {!property.interiorModel && <div className="interior-availability"><span>Interior tours</span><strong>Coming soon</strong></div>}
   </section>
 }
@@ -242,7 +243,7 @@ function Explorer({data,back,onMapReady,initialPropertyId}) {
     setDetails(true)
     setNeighbourhood(false)
     setHoveredFacility('')
-    changeBasemap('satellite')
+    changeBasemap(opensExterior ? 'satellite' : 'street')
     controller.current?.flyTo(next,false,undefined,{pitch:-20,orbit:true})
   }
 
@@ -434,11 +435,11 @@ function Explorer({data,back,onMapReady,initialPropertyId}) {
       </div>
       <div className="sheet-body" id={sheetId}>
       {details ? <>
-        <div className="mobile-property-actions">
+        {!property.mapOnly && <div className="mobile-property-actions">
           {property.exterior && <button className="platform-primary" onClick={exploreBuilding}>Explore Property</button>}
           {property.interiorModel ? <button className="platform-secondary" onClick={()=>openTour('walk')}><Building2 size={16}/> Explore Interior</button> : <button className="platform-secondary" disabled><Building2 size={16}/> Interior view — Coming soon</button>}
           <button className="platform-secondary" onClick={viewPropertyDetails}>Property Details</button>
-        </div>
+        </div>}
         <Details {...{property,inside,level}} expanded={propertyPage} onLevel={setLevel} onFloorEnter={floor=>enterInterior('walk',floor)} onEnter={()=>enterInterior()} onExterior={()=>setInside(false)} onInspect={inspectBuilding}/>
       </> : <>
           <label className="portfolio-search"><Search size={16}/><input type="search" placeholder="Search property or address" aria-label="Search properties" value={search} onChange={event=>setSearch(event.target.value)}/></label>
@@ -465,7 +466,7 @@ function Explorer({data,back,onMapReady,initialPropertyId}) {
                 <p>{item.address}</p>
                 {item.space && <small>{item.space}</small>}
                 <div className="portfolio-property-actions">
-                  {propertyId ? <button type="button" className="platform-primary" onClick={()=>chooseProperty(propertyId)}>Exterior view</button> : <button type="button" className="platform-secondary" disabled>Exterior view soon</button>}
+                  {propertyId ? <button type="button" className="platform-primary" onClick={()=>chooseProperty(propertyId)}>{propertyModel.mapOnly ? 'View on map' : 'Exterior'}</button> : <button type="button" className="platform-secondary" disabled>Exterior view soon</button>}
                   {propertyModel?.interiorModel ? <button type="button" className="platform-secondary" onClick={()=>{chooseProperty(propertyId,true);setMode('property-page');setInteriorView('walk');setLevel(1);setInside(true)}}>Interior</button> : <span>Interior <b>Coming soon</b></span>}
                 </div>
               </div>

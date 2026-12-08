@@ -176,6 +176,10 @@ export default function EsriMap({properties,property,solar,onSelect,onFacility,o
 
     function flyTo(item,context=false,onSettled,{heading=0,point,pitch,range,orbit=false,feature,featureLabel,focusRadii}={}) {
       if (!alive) return
+      if (item.mapOnly) {
+        nearby(item,.55)
+        return
+      }
       const count = ++flight
       pendingFeatureFocus = feature ? {item,point,feature,featureLabel,focusRadii} : null
       if(amenityPin) {
@@ -462,10 +466,10 @@ export default function EsriMap({properties,property,solar,onSelect,onFacility,o
     {
       for (const item of properties) {
         const label = viewer.entities.add({
-          id:item.id,position:Cartesian3.fromDegrees(item.lng,item.lat,23),
+          id:item.id,position:Cartesian3.fromDegrees(item.lng,item.lat,item.mapOnly ? 0 : 23),
           label:{text:item.name,font:'600 15px system-ui',showBackground:true,backgroundColor:activePinLabel.withAlpha(.96),
-            style:LabelStyle.FILL,verticalOrigin:VerticalOrigin.BOTTOM,pixelOffset:new Cartesian2(0,-11),disableDepthTestDistance:Infinity,distanceDisplayCondition:new DistanceDisplayCondition(0,23000)},
-          billboard:{image:pinImage,width:touch ? 34 : 28,height:touch ? 46 : 38,verticalOrigin:VerticalOrigin.BOTTOM,disableDepthTestDistance:Infinity,distanceDisplayCondition:new DistanceDisplayCondition(700,Infinity)}
+            style:LabelStyle.FILL,verticalOrigin:VerticalOrigin.BOTTOM,pixelOffset:new Cartesian2(0,item.mapOnly ? (touch ? -48 : -40) : -11),disableDepthTestDistance:Infinity,distanceDisplayCondition:new DistanceDisplayCondition(0,item.mapOnly ? 2800 : 23000)},
+          billboard:{image:pinImage,width:touch ? 34 : 28,height:touch ? 46 : 38,verticalOrigin:VerticalOrigin.BOTTOM,disableDepthTestDistance:Infinity,distanceDisplayCondition:new DistanceDisplayCondition(item.mapOnly ? 0 : 700,Infinity)}
         })
         labels.set(item.id,label)
 

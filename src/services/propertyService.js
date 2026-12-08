@@ -2,7 +2,7 @@ function validCatalog(data) {
   return Array.isArray(data?.properties) && data.properties.length>0 &&
     Array.isArray(data.facilities) && data.properties.every(item=>typeof item?.id==='string' &&
       typeof item.name==='string' && Number.isFinite(item.lat) && Number.isFinite(item.lng) &&
-      Number.isInteger(item.floorCount) && item.floorCount>0 && typeof item.timezone==='string')
+      (item.mapOnly===true || Number.isInteger(item.floorCount) && item.floorCount>0) && typeof item.timezone==='string')
 }
 
 export function mergeCatalog(catalog, bundled) {
@@ -10,8 +10,16 @@ export function mergeCatalog(catalog, bundled) {
   const isActive = item => (item.propertyId ?? item.id)!=='harris-corners-three'
   const properties=catalog.properties.filter(isActive)
   if (!properties.length) return bundled
-  const localModel=bundled.properties.find(property=>property.id==='camp-north-end')
-  if (localModel && !properties.some(property=>property.id===localModel.id)) properties.push(localModel)
+  const remoteIds=new Set(properties.map(property=>property.id))
+  for (const property of bundled.properties) {
+    if (isActive(property) && !remoteIds.has(property.id)) properties.push(property)
+  }
+  const bundledListings=new Map(bundled.listings?.map(listing=>[listing.id,listing]))
+  const listings=catalog.listings?.length ? catalog.listings.filter(isActive).map(listing=>{
+    const local=bundledListings.get(listing.id)
+    if (!local?.propertyId) return listing
+    return {...listing,propertyId:listing.propertyId ?? local.propertyId}
+  }) : bundled.listings
   const bundledProperties = new Map(bundled.properties.map(property=>[property.id,property]))
   return {
     ...catalog,
@@ -25,7 +33,7 @@ export function mergeCatalog(catalog, bundled) {
           : undefined
       }
     }),
-    listings:catalog.listings?.length ? catalog.listings.filter(isActive) : bundled.listings,
+    listings,
     listingSnapshot:catalog.listingSnapshot || bundled.listingSnapshot
   }
 }

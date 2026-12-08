@@ -8,4 +8,4 @@ export function distanceKm(from, to) {
   return 6371 * 2 * Math.asin(Math.min(1, Math.sqrt(haversine)))
 }
 
-export const directionsLink = (from, to) => `https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(from)}&destination=${encodeURIComponent(to)}`
+export const directionsLink = (from, to) => `https://www.google.com/maps/dir/?api=1${from ? `&origin=${encodeURIComponent(from)}` : ''}&destination=${encodeURIComponent(to)}`

@@ -64,3 +64,15 @@ test('older remote catalogs cannot restore Harris Corners Three',()=>{
   assert.deepEqual(result.listings,[active])
   assert.equal(mergeCatalog({...remote,properties:[retired]},bundled),bundled)
 })
+
+test('map locations and shared suite locations survive an older remote snapshot',()=>{
+  const model={id:'three-resource-square'}
+  const site={id:'300-south-tryon-street',mapOnly:true,lat:35.2259,lng:-80.84618}
+  const suiteIds=['300-south-tryon-suite-144451','300-south-tryon-suite-144452']
+  const bundled={properties:[model,site],listings:suiteIds.map(id=>({id,propertyId:site.id}))}
+  const remote={properties:[model],listings:suiteIds.map(id=>({id})),facilities:[]}
+
+  const result=mergeCatalog(remote,bundled)
+  assert.deepEqual(result.properties.map(property=>property.id),[model.id,site.id])
+  assert.deepEqual(result.listings,bundled.listings)
+})

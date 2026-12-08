@@ -6,10 +6,14 @@ function validCatalog(data) {
 }
 
 export function mergeCatalog(catalog, bundled) {
+  // Older remote snapshots can still contain the retired Harris Corners property.
+  const isActive = item => (item.propertyId ?? item.id)!=='harris-corners-three'
+  const properties=catalog.properties.filter(isActive)
+  if (!properties.length) return bundled
   const bundledProperties = new Map(bundled.properties.map(property=>[property.id,property]))
   return {
     ...catalog,
-    properties:catalog.properties.map(property=>{
+    properties:properties.map(property=>{
       const defaults=bundledProperties.get(property.id)
       return {
         ...property,
@@ -19,7 +23,7 @@ export function mergeCatalog(catalog, bundled) {
           : undefined
       }
     }),
-    listings:catalog.listings?.length ? catalog.listings : bundled.listings,
+    listings:catalog.listings?.length ? catalog.listings.filter(isActive) : bundled.listings,
     listingSnapshot:catalog.listingSnapshot || bundled.listingSnapshot
   }
 }

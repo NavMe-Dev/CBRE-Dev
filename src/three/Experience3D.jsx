@@ -1,13 +1,13 @@
 import {Component,Suspense,useCallback,useEffect,useLayoutEffect,useMemo,useRef,useState} from 'react'
 import {Canvas,useFrame,useThree} from '@react-three/fiber'
-import {Environment,Lightformer,OrbitControls,useGLTF} from '@react-three/drei'
-import {Color,MathUtils,Mesh,Plane,Vector3} from 'three'
+import {Environment,Lightformer,OrbitControls,OrthographicCamera,useGLTF} from '@react-three/drei'
+import {BufferAttribute,BufferGeometry,Color,MathUtils,Mesh,Plane,Vector3} from 'three'
 import gsap from 'gsap'
 import {ChevronDown,ChevronLeft,ChevronRight,ChevronUp,Compass,MapPin,RotateCcw} from 'lucide-react'
 import {fixedWalls,objects,rooms as sampleRooms} from './layout'
 import {resourceSquare} from './resourceSquare'
 import ResourceSquareModel from './ResourceSquareModel'
-import FloorPlan,{roomBounds} from './FloorPlan'
+import FloorPlan,{FloorViewToolbar,roomBounds} from './FloorPlan'
 import BuildingFloors from './BuildingFloors'
 import Atmosphere,{scenePalette} from './DaylightSky.jsx'
 import {atmosphereFor} from './atmosphere'
@@ -29,6 +29,96 @@ class ModelBoundary extends Component {
     </SceneMessage>
     return this.props.children
   }
+}
+
+const sprayVertex = `
+attribute vec4 dropSeed;
+uniform float time;
+uniform float pixelRatio;
+varying float fade;
+void main() {
+  float age = fract(dropSeed.x + time / dropSeed.y);
+  float family = dropSeed.z;
+  float arc = 4.0 * age * (1.0 - age);
+  float variation = fract(dropSeed.w * .347);
+  float height = arc * mix(2.6, 4.6, variation);
+  float spread = age * mix(.32, 1.12, variation);
+  if (family > .46) {
+    height = arc * mix(.78, 2.25, variation);
+    spread = age * mix(.85, 2.5, variation);
+  }
+  if (family > .86) {
+    height = arc * mix(.07, .34, variation);
+    spread = .4 + age * mix(.42, 2.55, variation);
+  }
+  float angle = dropSeed.w + age * .24;
+  vec3 drop = vec3(cos(angle) * spread, height, sin(angle) * spread);
+  vec4 view = modelViewMatrix * vec4(drop, 1.0);
+  gl_Position = projectionMatrix * view;
+  gl_PointSize = clamp(pixelRatio * (66.0 + variation * 120.0) / -view.z, 1.0, 5.0);
+  fade = (1.0 - smoothstep(.68, 1.0, age)) * (.18 + .52 * variation);
+}
+`
+
+function Fountain({origin,water,solar}) {
+  const invalidate = useThree(state=>state.invalidate)
+  const pixelRatio = useThree(state=>state.viewport.dpr)
+  const state = useMemo(()=>{
+    const geometry = new BufferGeometry()
+    const dropletCount = 3200
+    const seeds = new Float32Array(dropletCount * 4)
+    for (let index=0; index<dropletCount; index++) {
+      const phase = (index * .61803399) % 1
+      const width = (index * .75487766) % 1
+      seeds.set([phase, .82 + width * .8, width, index * 4.44288294], index * 4)
+    }
+    geometry.setAttribute('dropSeed', new BufferAttribute(seeds, 4))
+    geometry.setAttribute('position', new BufferAttribute(new Float32Array(dropletCount * 3), 3))
+    return {geometry,uniforms:{time:{value:0},pixelRatio:{value:1},brightness:{value:1}}}
+  },[])
+  useEffect(()=>()=>state.geometry.dispose(),[state])
+  useLayoutEffect(()=>{
+    if (!water) return
+    water.onBeforeCompile = shader => {
+      shader.uniforms.fountainTime=state.uniforms.time
+      shader.uniforms.fountainOrigin={value:origin}
+      shader.vertexShader='varying vec3 pondPosition;\n'+shader.vertexShader.replace(
+        '#include <begin_vertex>', '#include <begin_vertex>\npondPosition = (modelMatrix * vec4(position,1.0)).xyz;')
+      shader.fragmentShader=`uniform float fountainTime;
+        uniform vec3 fountainOrigin;
+        varying vec3 pondPosition;
+        `+shader.fragmentShader.replace('#include <normal_fragment_maps>', `
+          #include <normal_fragment_maps>
+          vec2 wave = pondPosition.xz - fountainOrigin.xz;
+          float distanceFromJet = length(wave);
+          float ring = cos(distanceFromJet * 12.0 - fountainTime * 7.2) * exp(-distanceFromJet * .38);
+          float wind = cos(wave.x * 6.3 + wave.y * 3.1 + fountainTime * 1.6) *
+            sin(wave.y * 8.0 - wave.x * 2.2 - fountainTime * .9);
+          vec2 radial = wave / max(distanceFromJet, .01);
+          vec2 slope = vec2(wind * .064, wind * .031) + radial * ring * .17;
+          normal = normalize(normal + mat3(viewMatrix) * vec3(slope.x,0.,slope.y));
+        `)
+    }
+    water.needsUpdate=true
+    invalidate()
+  },[origin,state,water,invalidate])
+  useFrame(({clock})=>{
+    state.uniforms.time.value=clock.elapsedTime
+    if (!reducedMotion()) invalidate()
+  })
+  state.uniforms.pixelRatio.value=pixelRatio
+  state.uniforms.brightness.value=.24+.76*atmosphereFor(solar).daylight
+  return <points position={origin} geometry={state.geometry} frustumCulled={false}>
+    <shaderMaterial uniforms={state.uniforms} vertexShader={sprayVertex} depthWrite={false} transparent
+      fragmentShader={`
+        varying float fade;
+        uniform float brightness;
+        void main() {
+          float alpha = 1.0 - smoothstep(.08,.5,length(gl_PointCoord - .5));
+          gl_FragColor = vec4(vec3(.9,.96,1.) * brightness,fade * alpha);
+        }
+      `}/>
+  </points>
 }
 
 function Model({url,interior,level,view,solar}) {
@@ -60,8 +150,12 @@ function Model({url,interior,level,view,solar}) {
   useEffect(()=>{
     copy.traverse(node=>{
       if (!(node instanceof Mesh) || !node.material.name.startsWith('glass') || interior) return
+      const referenceGlass = ['glassBlue','glassSky','glassGarden'].includes(node.material.name)
+      const blueFill = referenceGlass ? .38 * daylight : 0
+      const eveningGlow = (1-daylight)**2*.22+dusk*.14
       node.material.emissive.set('#ffbb73')
-      node.material.emissiveIntensity=(1-daylight)**2*.35+dusk*.2
+      if (blueFill > 0) node.material.emissive.lerp(node.userData.baseColour, blueFill / (blueFill + eveningGlow))
+      node.material.emissiveIntensity=blueFill+eveningGlow
     })
     invalidate()
   },[copy,interior,daylight,dusk,invalidate])
@@ -80,10 +174,16 @@ function Model({url,interior,level,view,solar}) {
     invalidate()
     return ()=>animation.kill()
   },[copy,interior,level,invalidate])
-  return <primitive object={copy} />
+  const fountain = !interior && copy.getObjectByName('Fountain_Spray')
+  const origin = useMemo(()=>fountain ? fountain.getWorldPosition(new Vector3()) : null,[fountain])
+  if (fountain) fountain.visible=false
+  return <>
+    <primitive object={copy}/>
+    {origin && <Fountain {...{origin,solar}} water={copy.getObjectByName('pond')?.material}/>}
+  </>
 }
 
-function Lighting({solar,interior,layout,compact}) {
+function Lighting({solar,interior,layout,compact,view}) {
   const atmosphere=atmosphereFor(solar)
   const palette=scenePalette(atmosphere)
   const {daylight}=atmosphere
@@ -103,7 +203,7 @@ function Lighting({solar,interior,layout,compact}) {
     invalidate()
   },[sun.x,sun.y,sun.z,interior,layout,invalidate])
   return <>
-    <Atmosphere {...{solar,atmosphere,palette}}/>
+    {interior && view==='dollhouse' ? <color attach="background" args={['#e4dccd']}/> : <Atmosphere {...{solar,atmosphere,palette}}/>}
     <hemisphereLight args={[interior ? '#f6f1e8' : palette.windowLight,'#868179',(interior ? .68 : .18)+daylight*(interior ? .47 : 1.08)]}/>
     <directionalLight ref={sunRef} castShadow color={palette.sunlight} position={sun} intensity={atmosphere.direct}
       shadow-mapSize={compact ? [1024,1024] : [2048,2048]} shadow-camera-left={-shadowSize} shadow-camera-right={shadowSize}
@@ -125,9 +225,10 @@ function Lighting({solar,interior,layout,compact}) {
   </>
 }
 
-function ExteriorCamera({command,level,entryPose}) {
+function ExteriorCamera({command,level,entryPose,floorRise}) {
   const orbit = useRef(null)
   const narrow = useThree(state => state.size.width < 600)
+  const aspect = useThree(state => state.size.width / Math.max(state.size.height, 1))
   const invalidate = useThree(state=>state.invalidate)
   const running = useRef(null)
   const entered = useRef(false)
@@ -137,8 +238,10 @@ function ExteriorCamera({command,level,entryPose}) {
     if(!control) return
     const camera=control.object
     const scale=narrow ? 1.29 : 1
-    const start=new Vector3(...(command.kind==='rear' ? [65,38,-73] : resetView)).multiplyScalar(scale)
-    const targetHeight=level ? (level-.5)*3.66 : 5
+    const garden=command.kind==='garden'
+    const start=new Vector3(...(garden ? [9,26,-145] : command.kind==='rear' ? [65,38,-91] : resetView)).multiplyScalar(scale)
+    if (garden && aspect < 1.22) start.multiplyScalar(Math.min(1.35, 1.22 / aspect))
+    const targetHeight=level ? (level-.5)*floorRise : 5
     if(command.kind==='entry' && !entered.current){
       entered.current=true
       const source=entryPose ? new Vector3(...entryPose.position) : new Vector3(0,21,100).multiplyScalar(scale)
@@ -149,17 +252,23 @@ function ExteriorCamera({command,level,entryPose}) {
       camera.updateProjectionMatrix()
       control.update()
     }
+    if (garden && !entered.current) {
+      entered.current=true
+      camera.position.copy(start)
+      control.target.set(0,targetHeight,-24)
+      control.update()
+    }
     if(level>0) start.setLength(start.length()*.72)
     const timeline=gsap.timeline({
       defaults:{duration:reducedMotion()?0:command.kind==='entry' ? 1.25 : .72,ease:'power2.inOut'},
       onUpdate:()=>{camera.updateProjectionMatrix();control.update();invalidate()}
     })
     running.current=timeline
-    timeline.to(control.target,{y:targetHeight},0)
+    timeline.to(control.target,{y:targetHeight,z:garden ? -24 : 0},0)
       .to(camera.position,{x:start.x,y:start.y+(targetHeight-5),z:start.z},0)
       .to(camera,{fov:38},0)
     return ()=>{timeline.kill();running.current=null}
-  },[narrow,command,level,entryPose,invalidate])
+  },[narrow,aspect,command,level,entryPose,floorRise,invalidate])
   return <OrbitControls ref={orbit} enableDamping minDistance={30} maxDistance={238} maxPolarAngle={Math.PI*.493}
     onStart={()=>running.current?.kill()}/>
 }
@@ -241,15 +350,46 @@ function OfficeAisle() {
   </mesh>
 }
 
-function Viewport({property,interior,solar,level,destination,move,look,command,onArrive,view,selected,playerState,entryPose,onReady,layout,rooms,roomTags,renderFrame}) {
+const dollhousePosition = [9, 56, 42]
+
+function DollhouseCamera({layout,action}) {
+  const camera=useRef(null)
+  const orbit=useRef(null)
+  const size=useThree(state=>state.size)
+  const invalidate=useThree(state=>state.invalidate)
+  const span=layout ? [layout.width+11, layout.depth+10] : [21,17]
+  const fit=Math.min(size.width/span[0],size.height/span[1])
+
+  useLayoutEffect(()=>{
+    const view=camera.current
+    const controls=orbit.current
+    if (!view || !controls) return
+    if (!action?.zoom) {
+      view.position.set(...dollhousePosition)
+      controls.target.set(0,0,0)
+      view.zoom=fit
+    } else {
+      view.zoom=MathUtils.clamp(view.zoom * (action.zoom>0 ? 1.27 : 1/1.27), fit*.72, fit*4)
+    }
+    view.updateProjectionMatrix()
+    controls.update()
+    invalidate()
+  },[action,fit,invalidate])
+
+  return <>
+    <OrthographicCamera makeDefault ref={camera} position={dollhousePosition} near={.05} far={350}/>
+    <OrbitControls makeDefault ref={orbit} enableDamping minZoom={fit*.72} maxZoom={fit*4} maxPolarAngle={Math.PI*.42}/>
+  </>
+}
+
+function Viewport({property,interior,solar,level,destination,move,look,command,onArrive,view,selected,playerState,entryPose,onReady,layout,rooms,roomTags,renderFrame,dollhouseAction}) {
   const url = interior ? property.interiorModel : property.exterior
-  const overviewScale=layout ? 3.7 : 1
   const compact = matchMedia('(pointer:coarse)').matches
   return <Canvas key={view} onCreated={({gl,invalidate})=>{gl.localClippingEnabled=true;renderFrame.current=invalidate}} shadows="percentage" dpr={[1,compact ? 1.15 : 1.45]} frameloop={interior && view==='walk' && !compact ? 'always' : 'demand'}
-    camera={{position:interior ? (view==='walk' ? [0,1.61,layout?.arrival.z ?? 0] : (view==='dollhouse' ? [12,15,16] : [0,21,8]).map(value=>value*overviewScale)) : resetView, fov:interior ? view==='walk' ? 56 : 67 : 38,near:.05,far:550}}
+    camera={{position:interior ? (view==='walk' ? [0,1.61,layout?.arrival.z ?? 0] : dollhousePosition) : resetView, fov:interior ? view==='walk' ? 56 : 67 : 38,near:.05,far:550}}
     fallback={<SceneMessage onReady={onReady}>WebGL is unavailable on this device.</SceneMessage>}>
     <FirstFrame onReady={onReady}/>
-    <Lighting {...{solar,interior,layout,compact}} />
+    <Lighting {...{solar,interior,layout,compact,view}} />
     {layout ? <ResourceSquareModel view={view}/> : <Model url={url} interior={interior} level={level} view={view} solar={solar}/>}
     {interior ? <>
       {!layout && <OfficeAisle/>}
@@ -258,13 +398,13 @@ function Viewport({property,interior,solar,level,destination,move,look,command,o
         <Walker destination={destination} move={move} look={look} level={level} onArrive={onArrive} playerState={playerState} layout={layout} />
         {selected && <RoomHighlight bounds={layout?.rooms.find(room=>room.id===selected)?.bounds ?? roomBounds[selected]}/>}
       </> : <>
-        <OrbitControls makeDefault enableDamping minDistance={6} maxDistance={45*overviewScale} maxPolarAngle={Math.PI*.39}/>
+        <DollhouseCamera {...{layout}} action={dollhouseAction}/>
         {view==='dollhouse' && <ProjectRoomTags rooms={rooms} tags={roomTags}/>}
         {selected && <RoomHighlight bounds={layout?.rooms.find(room=>room.id===selected)?.bounds ?? roomBounds[selected]}/>}
       </>}
     </> : <>
       <mesh receiveShadow position={[0,-1.14,0]} rotation={[-Math.PI/2,0,0]}><planeGeometry args={[330,330]} /><meshStandardMaterial color="#879a83" /></mesh>
-      <ExteriorCamera command={command} level={level} entryPose={entryPose}/>
+      <ExteriorCamera command={command} level={level} entryPose={entryPose} floorRise={property.floorRise ?? 3.66}/>
     </>}
   </Canvas>
 }
@@ -282,7 +422,7 @@ function ProjectRoomTags({rooms,tags}) {
       const x = (projected.x+1)*size.width/2
       const y = (1-projected.y)*size.height/2
       tag.style.transform = `translate(${x}px,${y}px) translate(-50%,-50%)`
-      tag.style.visibility = projected.z>=-1 && projected.z<=1 ? 'visible' : 'hidden'
+      tag.style.visibility = Math.abs(projected.z)<=1 && x>=20 && x<=size.width-20 && y>=20 && y<=size.height-20 ? 'visible' : 'hidden'
     })
   })
   return null
@@ -314,7 +454,7 @@ function RoomHighlight({bounds}) {
   </mesh>
 }
 
-export default function Experience3D({property,solar,interior,level,onLevel,onEnter,entryPose,onReady,startWithFloor,initialView,interiorBack}) {
+export default function Experience3D({property,solar,interior,level,onLevel,onFloorEnter,onEnter,entryPose,onReady,startWithFloor,initialView,interiorBack}) {
   const activeLevel = interior ? level || 1 : level
   const layout=interior && property.id==='three-resource-square' ? resourceSquare : null
   const rooms=layout?.rooms ?? sampleRooms
@@ -324,9 +464,10 @@ export default function Experience3D({property,solar,interior,level,onLevel,onEn
   const [selected,setSelected] = useState('')
   const [destination,setDestination] = useState(null)
   const onArrive = useCallback(()=>setDestination(null),[])
-  const [chosenRoom,setChosenRoom] = useState('')
+  const [dollhouseAction,setDollhouseAction] = useState(null)
   const [reload,setReload] = useState(0)
-  const [command,setCommand] = useState({kind:'entry'})
+  const exteriorHome = property.id==='three-resource-square' ? 'garden' : 'entry'
+  const [command,setCommand] = useState({kind:exteriorHome})
   const stage = useRef(null)
   const renderFrame = useRef(null)
   const playerState = useRef({...(layout?.arrival ?? sampleArrival)})
@@ -384,12 +525,11 @@ export default function Experience3D({property,solar,interior,level,onLevel,onEn
     if (next===view) return
     previousViews.current.push(view)
     setDestination(null)
-    setChosenRoom('')
+    if (next==='dollhouse') setDollhouseAction(null)
     setView(next)
   }
   function visitRoom(item) {
     if (!item) return
-    setChosenRoom(item.id)
     setSelected(item.id)
     setDestination({...item})
     stage.current?.focus({preventScroll:true})
@@ -397,7 +537,6 @@ export default function Experience3D({property,solar,interior,level,onLevel,onEn
   function changeLevel(next) {
     setDestination(null)
     setSelected('')
-    setChosenRoom('')
     Object.assign(playerState.current,layout?.arrival ?? sampleArrival)
     onLevel(next)
   }
@@ -428,32 +567,39 @@ export default function Experience3D({property,solar,interior,level,onLevel,onEn
     >
       <ModelBoundary key={reload} onReady={onReady} retry={() => {useGLTF.clear(interior ? property.interiorModel : property.exterior);setReload(n=>n+1)}}>
         <Suspense fallback={<div className="map-status" role="status">Loading 3D geometry…</div>}>
-          <Viewport {...{property,interior,solar,destination,move,look,command,view,selected,onArrive,playerState,entryPose,onReady,layout,rooms,roomTags,renderFrame}} level={activeLevel} />
+          <Viewport {...{property,interior,solar,destination,move,look,command,view,selected,onArrive,playerState,entryPose,onReady,layout,rooms,roomTags,renderFrame,dollhouseAction}} level={activeLevel} />
         </Suspense>
       </ModelBoundary>
       {interior && view==='dollhouse' && <div ref={roomTags} className="dollhouse-room-tags" role="group" aria-label="Room pins">
         {rooms.map(item=><button key={item.id} className="dollhouse-room-tag" aria-pressed={item.id===selected} aria-label={`${item.label} room`} onClick={()=>setSelected(item.id)}><MapPin size={13} aria-hidden="true"/><span>{item.label}</span></button>)}
       </div>}
     </div>}
-    {!interior && <BuildingFloors {...{property,level,onLevel,onEnter}}/>}
+    {interior && view==='dollhouse' && <FloorViewToolbar name="dollhouse"
+      onZoom={zoom=>setDollhouseAction({zoom})} onReset={()=>setDollhouseAction({zoom:0})}/>}
+    {!interior && <BuildingFloors {...{property,level,onLevel,onFloorEnter,onEnter}}/>}
     {!interior ? <div className="local-actions overlay-panel">
-      <button onClick={() => setCommand({kind:'front'})} aria-label="Reset exterior camera"><RotateCcw size={17}/> Reset view</button>
-      <button onClick={() => setCommand({kind:'rear'})}><Compass size={17}/> Rear elevation</button>
+      <button onClick={() => setCommand({kind:exteriorHome})} aria-label="Reset exterior camera"><RotateCcw size={17}/> Reset view</button>
+      <button onClick={() => setCommand({kind:exteriorHome==='garden' ? 'front' : 'rear'})}>
+        <Compass size={17}/> {exteriorHome==='garden' ? 'Front elevation' : 'Rear elevation'}
+      </button>
     </div> : <>
       <div className="walk-panel overlay-panel">
         <div className="walk-heading"><div><strong>Floor explorer</strong><span className="walk-property">{property.name}</span></div></div>
-        <div className="view-switch" aria-label="Floor viewing mode">{[['plan','2D plan'],['dollhouse','Dollhouse'],['walk','Walkthrough']].map(([key,label])=><button key={key} aria-pressed={view===key} onClick={()=>changeView(key)}>{label}</button>)}</div>
+        <div className="view-switch" role="group" aria-label="Floor viewing mode">{[['plan','2D plan'],['dollhouse','Dollhouse'],['walk','Walkthrough']].map(([key,label])=><button key={key} aria-pressed={view===key} onClick={()=>changeView(key)}>{label}</button>)}</div>
         <label className="floor-picker">Floor<select value={activeLevel} onChange={event => changeLevel(Number(event.target.value))}>
           {Array.from({length:property.floorCount},(_,index) => <option key={index} value={index+1}>Floor {index+1}</option>)}
         </select></label>
-        {view==='walk' && <label className="room-picker">Room
-          <select className="walk-destination" aria-label="Walkthrough destination"
-            value={chosenRoom} onChange={event=>visitRoom(rooms.find(item=>item.id===event.target.value))}>
+        <label className="room-picker">Room
+          <select className="walk-destination" aria-label={view==='walk' ? 'Walkthrough destination' : 'Select a room'}
+            value={selected} onChange={event=>{
+              if (view==='walk') visitRoom(rooms.find(item=>item.id===event.target.value))
+              else setSelected(event.target.value)
+            }}>
             <option value="" disabled>Choose a room</option>
             {rooms.map(item=><option key={item.id} value={item.id}>{item.label}</option>)}
           </select>
-        </label>}
-        {view==='walk' && <p className="walk-instruction">Choose a room, use WASD or the arrow controls, and drag to look around.</p>}
+        </label>
+        {view==='walk' && <p className="walk-instruction">Choose a room, or move with WASD or the arrow keys. Drag to look around.</p>}
       </div>
       {view==='walk' && <div className="walk-arrows" aria-label="Movement controls">{directions.map(([direction,label,Icon]) =>
         <button key={direction} aria-label={label}

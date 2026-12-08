@@ -8,7 +8,7 @@ const originalProperty = {
   id:'three-resource-square',name:'Three Resource Square',area:'University Research Park',
   address:'10815 David Taylor Drive, Charlotte, NC 28262',type:'Class A office',floorCount:4,built:'1999',size:'~126,500 SF',
   photo:hero,source:listing,exterior:'/models/three-resource-square.glb',overlay:'/models/three-resource-square-building.glb',
-  heading:-18,cameraHeading:252,overlayScale:[1.4,1.4],floorRise:3.65,interiorModel:'/models/concept-office.glb',
+  heading:-18,cameraHeading:226,floorRise:4.5625,interiorModel:'/models/concept-office.glb',
   timezone:'America/New_York',lat:35.33692818,lng:-80.76713113,
 }
 const amenityIcons = [Building2, CarFront, Dumbbell]

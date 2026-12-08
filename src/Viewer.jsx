@@ -10,8 +10,8 @@ import {atmosphereFor} from './three/atmosphere'
 const InteriorTour = lazy(()=>import('./three/Experience3D.jsx'))
 const SiteMap = lazy(()=>import('./geospatial/EsriMap.jsx'))
 const spots = [
-  { ...amenities[0], position: [5.7, 2.3, 14.9], camera: [43, 25, 77] },
-  { ...amenities[1], position: [13, 0, 25], camera: [60, 43, 81] },
+  { ...amenities[0], position: [5.9, 2.7, 20.4], camera: [43, 25, 77] },
+  { ...amenities[1], position: [18.5, 0, 33.5], camera: [60, 43, 81] },
 ]
 const noSpots = []
 const initialCamera = new Vector3(-70, 41, 77)

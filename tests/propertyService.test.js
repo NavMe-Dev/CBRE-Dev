@@ -48,3 +48,19 @@ test('remote catalog listings and amenity data take precedence when present',()=
   assert.deepEqual(result.properties[0].amenities,remote.properties[0].amenities)
   assert.deepEqual(result.properties[0].amenityTargets.lobby,remote.properties[0].amenityTargets.lobby)
 })
+
+test('older remote catalogs cannot restore Harris Corners Three',()=>{
+  const active={id:'three-resource-square'}
+  const retired={id:'harris-corners-three'}
+  const bundled={properties:[active],listings:[active],facilities:[]}
+  const remote={
+    properties:[active,retired],
+    listings:[active,{id:'harris-sublease',propertyId:retired.id}],
+    facilities:[]
+  }
+
+  const result=mergeCatalog(remote,bundled)
+  assert.deepEqual(result.properties.map(property=>property.id),[active.id])
+  assert.deepEqual(result.listings,[active])
+  assert.equal(mergeCatalog({...remote,properties:[retired]},bundled),bundled)
+})

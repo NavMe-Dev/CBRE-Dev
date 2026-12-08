@@ -259,6 +259,9 @@
 .portfolio-property-content>small{font-size:.68rem;color:#557064}
 .portfolio-property-actions{display:flex;align-items:center;justify-content:space-between;gap:.4rem;margin-top:.2rem}
 .portfolio-property-actions .platform-primary,.portfolio-property-actions .platform-secondary{min-height:31px;padding:.35rem .48rem;font-size:.68rem}
+.portfolio-property-actions .platform-secondary:not(:disabled){color:#153b30;background:#fff;border-color:#b6cbc1}
+.portfolio-property-actions .platform-secondary:not(:disabled):hover{color:#153b30;background:#e6f1eb;border-color:#77a092}
+.portfolio-property-actions .platform-secondary:focus-visible{outline:2px solid #376b5a;outline-offset:2px}
 .portfolio-property-actions>span{font-size:.61rem;color:#6a7d76;text-align:right}
 .portfolio-property-actions>span b{display:block;color:#4d685f;font-weight:800}
 .interior-availability{display:flex;justify-content:space-between;align-items:center;margin:.7rem 0;padding:.55rem .65rem;border:1px solid #cbdad2;border-radius:5px;color:#4e685f;font-size:.76rem}
@@ -830,4 +833,100 @@
   .mobile-category-buttons button[aria-pressed=true]{background:#123b30;color:#fff}
   .google-nearby-panel[data-destination=true] .google-nearby-results{display:none}
   .google-destination-back{display:flex;min-height:44px;margin-bottom:.5rem}
+}
+
+.explorer-exterior-scene .local-actions{top:auto;bottom:16px;max-width:calc(100% - 34px);flex-wrap:wrap}
+
+.walk-panel.overlay-panel{background:#f5eddf;color:#352a22;border-color:#c8b69f;box-shadow:0 8px 24px #352a2233}
+.walk-panel .walk-property,.walk-panel .walk-instruction{color:#5b4b3d}
+.walk-panel .floor-picker select,.walk-panel .walk-destination{
+  background:#fffaf1;color:#352a22;border-color:#af9d86;color-scheme:light
+}
+.walk-panel .view-switch button{color:#352a22}
+.walk-panel .view-switch button:hover,.walk-panel .view-switch button[aria-pressed=true]{
+  background:#e6d7bf;color:#352a22;border-color:#af987a!important
+}
+.walk-panel :is(button,select):focus-visible{outline:2px solid #7e5b3e;outline-offset:2px}
+
+.portfolio-property-content .portfolio-property-name{
+  display:inline;min-height:0;width:auto;padding:0;background:transparent;border:0;
+  font:inherit;color:inherit;text-align:left
+}
+.portfolio-property-content .portfolio-property-name:hover{background:transparent;text-decoration:underline}
+
+.local-experience .walk-panel{
+  width:min(320px,calc(100% - 34px));padding:.8rem;
+  display:grid;grid-template-columns:minmax(0,1fr);gap:.65rem
+}
+.local-experience .view-switch{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;margin:0}
+.local-experience .walk-panel .view-switch button{
+  width:100%;min-width:0;min-height:38px;padding:.3rem .15rem!important;
+  white-space:nowrap;font-size:.79rem;font-weight:650
+}
+.local-experience .floor-picker,.local-experience .room-picker{
+  display:grid;grid-template-columns:2.45rem minmax(0,1fr);align-items:center;
+  gap:.5rem;margin:0;font-size:.82rem
+}
+.local-experience .walk-panel select{
+  width:100%;max-width:none;min-width:0;min-height:36px;padding:.35rem .45rem;
+  font-size:.82rem;font-weight:600
+}
+.local-experience .walk-instruction{margin:0}
+
+.local-experience:is(.view-plan,.view-dollhouse) .walk-panel{
+  width:min(760px,calc(100% - 34px));grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);
+  align-items:center;left:50%;right:auto;transform:translateX(-50%);
+}
+.local-experience:is(.view-plan,.view-dollhouse) .walk-heading{grid-column:1;grid-row:1}
+.local-experience:is(.view-plan,.view-dollhouse) .view-switch{grid-column:2;grid-row:1}
+.local-experience:is(.view-plan,.view-dollhouse) .floor-picker{grid-column:1}
+.local-experience:is(.view-plan,.view-dollhouse) .room-picker{grid-column:2}
+.local-experience:is(.view-plan,.view-dollhouse){--floor-content-top:140px;--floor-content-bottom:89px}
+.local-experience .floor-plan>svg,.local-experience.view-dollhouse .local-stage{
+  position:absolute;inset:var(--floor-content-top) 8px var(--floor-content-bottom);
+  width:calc(100% - 16px);height:calc(100% - var(--floor-content-top) - var(--floor-content-bottom));padding:0
+}
+.local-experience .floor-plan{background:#eeeae0}
+.local-experience.view-dollhouse{background:#ddd6c8}
+.local-experience :is(.plan-toolbar,.room-detail){
+  top:auto;bottom:22px;background:#f5eddf;color:#352a22;border-color:#c8b69f;
+}
+.local-experience .plan-toolbar{right:17px}
+.local-experience .plan-toolbar button:disabled{opacity:.42;cursor:default}
+.local-experience .room-detail{
+  left:17px;right:auto;width:min(325px,calc(100% - 160px));gap:.3rem
+}
+.local-experience .room-detail span{color:#5b4b3d}
+.local-experience .room-detail button{justify-self:start;background:#e6d7bf;color:#352a22}
+.dollhouse-room-tag{background:#fffaf1;color:#4d3625;border-color:#926b4c}
+.dollhouse-room-tag span{display:none;background:#433024;color:#fffaf1}
+.dollhouse-room-tag:is(:hover,:focus-visible,[aria-pressed=true]) span{display:block}
+.dollhouse-room-tag:is(:hover,:focus-visible,[aria-pressed=true]){background:#ead8b8;border-color:#926b4c}
+.floor-plan svg [role=button] rect{fill:#fcfaf5;stroke:#b8aa99;stroke-width:.045}
+.floor-plan svg [role=button]:is(:hover,:focus-visible,[aria-pressed=true]) rect{fill:#ead8b8;stroke:#855d3e;stroke-width:.14}
+.floor-plan .plan-room-name{font-size:.84px;fill:#352a22;stroke:#fbf8f1;stroke-width:.2px;paint-order:stroke}
+.plan-background{fill:#fcfaf5}
+.plan-furniture{fill:#dfd3bf;stroke:#695a48;stroke-width:.06}
+.plan-chair,.plan-core rect{fill:#c9cec4;stroke:#625c50;stroke-width:.06}
+.plan-fixture-line,.plan-core path{fill:none;stroke:#625c50;stroke-width:.07}
+.plan-service-detail .plan-glazing{stroke:#729497;stroke-width:.13}
+.plan-service-detail .plan-door{stroke:#866c52;stroke-width:.075}
+@media(max-width:767px){
+  .local-experience .walk-panel{
+    inset:52px 8px auto;width:auto;padding:.55rem;gap:.4rem;
+    grid-template-columns:minmax(0,1fr)
+  }
+  .local-experience .floor-picker,.local-experience .room-picker{display:block;font-size:0}
+  .local-experience .walk-panel select{min-height:44px;font-size:1rem}
+  .local-experience .walk-panel .view-switch button{min-height:44px;font-size:.78rem}
+  .local-experience:is(.view-plan,.view-dollhouse) .walk-panel{
+    inset:52px 8px auto;width:auto;transform:none;grid-template-columns:minmax(5.25rem,1fr) minmax(0,1.95fr)
+  }
+  .local-experience:is(.view-plan,.view-dollhouse) .view-switch{grid-column:1/-1}
+  .local-experience:is(.view-plan,.view-dollhouse){--floor-content-top:160px;--floor-content-bottom:114px}
+  .local-experience :is(.plan-toolbar,.room-detail){bottom:calc(45px + env(safe-area-inset-bottom))}
+  .local-experience .plan-toolbar{right:8px}
+  .local-experience .plan-toolbar button{width:40px;min-height:44px;padding:0}
+  .local-experience .room-detail{left:8px;width:calc(100% - 155px)}
+  .local-experience .dollhouse-room-tag{width:26px;height:26px}
 }

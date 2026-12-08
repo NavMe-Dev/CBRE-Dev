@@ -1,7 +1,7 @@
 import {useLayoutEffect,useMemo,useRef} from 'react'
 import {Matrix4,Quaternion,Vector3} from 'three'
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js'
-import {furniture,perimeter,wallHeight,walls} from './resourceSquare'
+import {furniture,liftCenters,perimeter,stairCenters,wallHeight,walls} from './resourceSquare'
 import {applyOfficeFinish,officeFinish} from './officeFinishes'
 
 const materials = {
@@ -61,19 +61,21 @@ function buildFloor(view) {
   }
   for(let z=-18;z<=18;z+=1.2) box('desk',0,.013,z,3.52,.004,.014)
   for(const x of [-1.16,0,1.16]) box('desk',x,.013,0,.014,.004,38.5)
-  for(const side of [-1,1]) {
-    for(const offset of [-.6,.6]) {
-      const x=side*2.49, z=offset
+  for(const x of liftCenters) {
+    const side=Math.sign(x)
+    for(const z of [-.6,.6]) {
       box('trim',x,.115,z,.07,.23,1.16)
       box('chrome',x+side*.012,Math.min(1.14,height/2),z,.08,Math.min(2.28,height),1.12)
       box('trim',x-side*.034,Math.min(1.14,height/2),z,.018,Math.min(2.28,height),.019)
     }
+  }
+  for(const x of stairCenters) {
     for(let step=0;step<8;step++) {
       const h=(step+1)*.16
-      box('tile',side*17,h/2,-3+step*.29,1.35,h,.29)
+      box('tile',x,h/2,-3+step*.29,1.35,h,.29)
     }
-    box('chrome',side*17.66,.86,-1.99,.052,.052,2.4)
-    box('plaster',side*17,1.18,-3.15,1.35,.18,.46)
+    box('chrome',x+Math.sign(x)*.66,.86,-1.99,.052,.052,2.4)
+    box('plaster',x,1.18,-3.15,1.35,.18,.46)
   }
   for(const [x,z,w,d] of walls) {
     box('plaster',x,height/2,z,w,height,d)

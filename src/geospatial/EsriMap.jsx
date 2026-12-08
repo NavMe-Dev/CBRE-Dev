@@ -45,7 +45,7 @@ function createPropertyPin() {
   return canvas
 }
 
-function floorShader(origin,up) {
+function floorShader(origin,up,referenceMaterials) {
   return new CustomShader({
     uniforms:{
       u_exposure:{type:UniformType.FLOAT,value:1},
@@ -75,7 +75,8 @@ function floorShader(origin,up) {
         float focused=(1.0-smoothstep(.76,1.0,focusDistance))*u_focusEnabled;
         float focusRim=(smoothstep(.70,.77,focusDistance)*(1.0-smoothstep(.77,.84,focusDistance))+
           smoothstep(.96,1.03,focusDistance)*(1.0-smoothstep(1.03,1.10,focusDistance)))*u_focusEnabled;
-        material.diffuse=mix(material.diffuse,vec3(.52,.48,.42),masonry*.24);
+        ${referenceMaterials ? 'material.emissive+=material.diffuse * (.08 + .27 * u_exposure);' :
+          'material.diffuse=mix(material.diffuse,vec3(.52,.48,.42),masonry*.24);'}
         material.diffuse*=u_exposure*mix(vec3(1.0),vec3(1.15,0.96,0.8),u_warmth);
         material.diffuse=mix(material.diffuse,vec3(.92,.57,.27),selected*.30);
         material.emissive+=vec3(.23,.105,.035)*selected*.62;
@@ -128,6 +129,7 @@ export default function EsriMap({properties,property,solar,onSelect,onFacility,o
         navigationHelpButton:false, sceneModePicker:false, fullscreenButton:false, homeButton:false,
         selectionIndicator:false, infoBox:false, scene3DOnly:true, requestRenderMode:true, maximumRenderTimeChange:Infinity
       })
+      if (viewer.scene.moon) viewer.scene.moon.show = false
       viewer.scene.backgroundColor = ink
       viewer.scene.globe.baseColor = Color.fromCssColorString('#e3eae2')
       viewer.scene.fog.enabled = false
@@ -230,7 +232,7 @@ export default function EsriMap({properties,property,solar,onSelect,onFacility,o
       const closeup = Boolean(point && model)
       const offset = new HeadingPitchRange(
         CesiumMath.toRadians((item.cameraHeading ?? 250)+heading),
-        CesiumMath.toRadians(pitch ?? (context ? -28 : -22)),
+        CesiumMath.toRadians(pitch ?? (context ? -28 : item.id==='three-resource-square' ? -16 : -22)),
         range ?? (closeup ? 78 : context ? (canvas.clientWidth<560 ? 335 : 275) : (canvas.clientWidth<560 ? 175 : 145))
       )
       viewer.camera.flyToBoundingSphere(new BoundingSphere(target,closeup ? 8 : 43), {
@@ -337,33 +339,28 @@ export default function EsriMap({properties,property,solar,onSelect,onFacility,o
     }
 
     function neighbourhoodView(item,radius) {
-      if (radius>=20) {
-        ++flight
-        unlockOrbit()
-        const points=[[item.lng,item.lat],...callbacks.current.facilities.map(facility=>[facility.lng,facility.lat])]
-        const lons=points.map(point=>point[0])
-        const lats=points.map(point=>point[1])
-        const west=Math.min(...lons)-.045
-        const east=Math.max(...lons)+.045
-        const south=Math.min(...lats)-.035
-        const north=Math.max(...lats)+.035
-        viewer.camera.cancelFlight()
-        viewer.camera.flyTo({
-          destination:Rectangle.fromDegrees(west,south,east,north),
-          duration:reducedMotion()?0:1.15
-        })
-        viewer.scene.requestRender()
-        return
-      }
-      if (callbacks.current.selected===item.id && item.overlay) {
-        const nearest = callbacks.current.facilities[0]
-        const heading = nearest ? CesiumMath.toDegrees(Math.atan2(
-          (nearest.lng-item.lng)*Math.cos(CesiumMath.toRadians(item.lat)),nearest.lat-item.lat
-        ))-(item.cameraHeading ?? 250) : 0
-        flyTo(item,false,undefined,{heading,pitch:-38,range:Math.max(450,radius*360)})
-      } else {
-        nearby(item,radius)
-      }
+      ++flight
+      unlockOrbit()
+      const points=[item,...callbacks.current.facilities]
+      const lons=points.map(point=>point.lng)
+      const lats=points.map(point=>point.lat)
+      const padding=Math.max(.14,Math.min(radius / 20,1))
+      const west=Math.min(...lons)-.045*padding
+      const east=Math.max(...lons)+.045*padding
+      const south=Math.min(...lats)-.035*padding
+      const north=Math.max(...lats)+.035*padding
+      const mapBounds=canvas.getBoundingClientRect()
+      const panelBounds=canvas.closest('.explorer-workspace')?.querySelector('.neighbourhood-panel')?.getBoundingClientRect()
+      const leftInset=panelBounds && panelBounds.width < mapBounds.width / 2
+        ? Math.max(0,panelBounds.right-mapBounds.left) / mapBounds.width : 0
+      const westInset=(east-west)*leftInset / (1-leftInset)
+      viewer.camera.cancelFlight()
+      viewer.camera.flyTo({
+        destination:Rectangle.fromDegrees(west-westInset,south,east,north),
+        orientation:{heading:0,pitch:-CesiumMath.PI_OVER_TWO,roll:0},
+        duration:reducedMotion()?0:1.15
+      })
+      viewer.scene.requestRender()
     }
 
     const active = {
@@ -435,7 +432,7 @@ export default function EsriMap({properties,property,solar,onSelect,onFacility,o
         CesiumMath.toRadians(item.lng),CesiumMath.toRadians(item.lat),0,viewer.scene.globe.ellipsoid
       )
       viewer.scene.globe.ellipsoid.geodeticSurfaceNormal(up,up)
-      const shader=floorShader(center,up)
+      const shader=floorShader(center,up,item.id==='three-resource-square')
       applyModelLighting(shader,atmosphereFor(callbacks.current.solar))
       model.customShader=shader
       floorShaders.set(item.id,{shader,rise:item.floorRise ?? 3.66})

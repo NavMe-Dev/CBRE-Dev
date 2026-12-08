@@ -53,12 +53,12 @@ function usePortfolio() {
   return {...result,retry:() => {setResult({data:null,error:false});retry(value=>value+1)}}
 }
 
-function Details({property,exploreBuilding,expanded,inside,level,onLevel,onEnter,onExterior}) {
+function Details({property,expanded,inside,level,onLevel,onFloorEnter,onEnter,onExterior}) {
   return <section className="selected-property overlay-panel" aria-label="Selected property">
     <div className="selected-area"><MapPin size={15}/>{property.area}</div>
     <h2>{property.name}</h2>
     {expanded && (inside ? <button className="platform-secondary building-exterior-button" onClick={onExterior}><Building2 size={17}/> Back to Exterior</button> :
-      property.interiorModel && <BuildingFloors inline {...{property,level,onLevel,onEnter}}/>)}
+      property.interiorModel && <BuildingFloors inline {...{property,level,onLevel,onFloorEnter,onEnter}}/>)}
     {property.photo && <img className="property-panel-photo" src={property.photo} alt={property.name} loading="lazy"/>}
     <p>{property.address}</p>
     <dl><div><dt>Property type</dt><dd>{property.type}</dd></div>
@@ -66,13 +66,10 @@ function Details({property,exploreBuilding,expanded,inside,level,onLevel,onEnter
       {property.size && <div><dt>Building area</dt><dd>{property.size}</dd></div>}
       <div><dt>Year built</dt><dd>{property.built}</dd></div></dl>
     {!property.interiorModel && <div className="interior-availability"><span>Interior tours</span><strong>Coming soon</strong></div>}
-    {property.exterior && !expanded && <div className="property-actions">
-      <button className="platform-secondary" onClick={exploreBuilding}><Building2 size={17}/> Explore Building</button>
-    </div>}
   </section>
 }
 
-function Nearby({property,radius,setRadius,category,setCategory,facilities,facility,choose,hoveredFacility,setHoveredFacility,clearFacility,facilitySearch,setFacilitySearch,openGoogle,close,collapsed,toggle,categories}) {
+function Nearby({property,radius,changeRadius,setRadius,category,setCategory,facilities,facility,choose,hoveredFacility,setHoveredFacility,clearFacility,facilitySearch,setFacilitySearch,openGoogle,close,collapsed,toggle,categories}) {
   const bodyId = useId()
   return <aside data-collapsed={collapsed} className="neighbourhood-panel" aria-labelledby="neighbourhood-title">
     <header className="neighbourhood-heading">
@@ -88,7 +85,7 @@ function Nearby({property,radius,setRadius,category,setCategory,facilities,facil
       <label className="neighbourhood-search"><Search size={16}/><input type="search" placeholder="Name, category or address" aria-label="Filter nearby places" value={facilitySearch} onChange={event=>setFacilitySearch(event.target.value)}/></label>
       <fieldset className="neighbourhood-radius">
         <legend>Discovery radius</legend>
-        <div>{neighbourhoodRadii.map(distance=><button key={distance} aria-pressed={radius===distance} onClick={()=>setRadius(distance)}>{distance} km</button>)}</div>
+        <div>{neighbourhoodRadii.map(distance=><button key={distance} aria-pressed={radius===distance} onClick={()=>changeRadius(distance)}>{distance} km</button>)}</div>
       </fieldset>
       <div className="mobile-category-buttons" role="group" aria-label="Explore by category">
         {['',...categories].map(value=><button key={value} aria-pressed={category===value} onClick={()=>setCategory(value)}>{value || 'All'}</button>)}
@@ -129,6 +126,7 @@ function Explorer({data,back,onMapReady,initialPropertyId}) {
   const [facilitySearch,setFacilitySearch] = useState('')
   const [selected,setSelected] = useState(null)
   const [basemap,setBasemap] = useState('street')
+  const [exteriorScene,setExteriorScene] = useState(false)
   const [neighbourhood,setNeighbourhood] = useState(false)
   const [mapStatus,setMapStatus] = useState('loading')
   const [imageryStatus,setImageryStatus] = useState('loading')
@@ -175,8 +173,16 @@ function Explorer({data,back,onMapReady,initialPropertyId}) {
     setHoveredFacility('')
     controller.current?.neighbourhoodView(property,radius)
   }
+  function changeRadius(distance) {
+    if (distance===radius) recenterNeighbourhood()
+    else {
+      setFacilityId('')
+      setHoveredFacility('')
+      setRadius(distance)
+    }
+  }
   function rememberView() {
-    previousViews.current.push({mode,details,selected,neighbourhood,basemap,facilityId,radius,category,facilitySearch,level,inside,sheetCollapsed,nearbyCollapsed,interiorView})
+    previousViews.current.push({mode,details,selected,neighbourhood,basemap,facilityId,radius,category,facilitySearch,level,inside,sheetCollapsed,nearbyCollapsed,interiorView,exteriorScene})
   }
   function goBack() {
     if (googleNearby) {setGoogleNearby(false); return}
@@ -204,6 +210,7 @@ function Explorer({data,back,onMapReady,initialPropertyId}) {
     setCategory(previous.category)
     setFacilitySearch(previous.facilitySearch)
     changeBasemap(previous.basemap)
+    setExteriorScene(previous.exteriorScene)
     if (!previous.neighbourhood) {
       if (previous.selected) controller.current?.flyTo(item,true)
       else controller.current?.regional()
@@ -220,10 +227,11 @@ function Explorer({data,back,onMapReady,initialPropertyId}) {
     const next = data.properties.find(item=>item.id===id)
     if (!next) return
     setSheetCollapsed(false)
-    if (!force && selected===id && details && !neighbourhood) return
+    const opensExterior = Boolean(next.overlay || next.exterior)
+    if (!force && selected===id && details && !neighbourhood && (!opensExterior || (propertyPage && basemap==='satellite' && !exteriorScene && !inside))) return
     rememberView()
     setSelected(id)
-    setMode('map')
+    setMode(opensExterior ? 'property-page' : 'map')
     setLevel(0)
     setInside(false)
     setFacilityId('')
@@ -231,7 +239,7 @@ function Explorer({data,back,onMapReady,initialPropertyId}) {
     setNeighbourhood(false)
     setHoveredFacility('')
     changeBasemap('satellite')
-    controller.current?.flyTo(next,true,undefined,{pitch:-13,orbit:true})
+    controller.current?.flyTo(next,false,undefined,{pitch:-20,orbit:true})
   }
 
   useEffect(()=>{
@@ -248,7 +256,10 @@ function Explorer({data,back,onMapReady,initialPropertyId}) {
     const matchesType=propertyTypeFilter==='all' || item.propertyType===propertyTypeFilter
     const matchesTransaction=transactionFilter==='all' || transactionFilter==='lease' && item.dealType==='lease' || transactionFilter==='sale-lease' && item.dealType==='sale-lease'
     return matchesSearch && matchesHot && matchesType && matchesTransaction
-  })
+  }).sort((first,second)=>
+    Number((second.propertyId ?? second.id)==='three-resource-square') -
+    Number((first.propertyId ?? first.id)==='three-resource-square')
+  )
   function openNeighbourhood() {
     if (neighbourhood) {goBack(); return}
     rememberView()
@@ -262,24 +273,31 @@ function Explorer({data,back,onMapReady,initialPropertyId}) {
     content.current?.scrollTo({top:0,behavior:'instant'})
   }
   function changeBasemap(next) {
+    setExteriorScene(false)
     if ((next==='photorealistic') !== (basemap==='photorealistic')) setMapStatus('loading')
     setBasemap(next)
   }
   const issue = mapStatus==='unavailable'
   const propertyPage = mode==='property-page'
   const showInterior = propertyPage && inside && !neighbourhood
-  const showLocalBuilding = propertyPage && !neighbourhood && (showInterior || issue)
+  const showExteriorScene = exteriorScene && propertyPage && !neighbourhood && property.id==='three-resource-square'
+  const showLocalBuilding = propertyPage && !neighbourhood && (showInterior || showExteriorScene || issue)
   function exploreBuilding() {
-    if (propertyPage) return
-    rememberView()
-    setMode('property-page')
+    if (!propertyPage) {
+      rememberView()
+      setMode('property-page')
+    }
     setSheetCollapsed(true)
-    controller.current?.flyTo(property,false,undefined,{range:140,pitch:-18})
+    if (property.id==='three-resource-square' && property.exterior) {
+      setExteriorScene(true)
+    } else {
+      controller.current?.flyTo(property,false,undefined,{range:140,pitch:-18})
+    }
     sidebar.current?.scrollTo({top:0,behavior:'instant'})
   }
-  function enterInterior(view='walk') {
+  function enterInterior(view='walk',selectedFloor) {
     setInteriorView(view)
-    setLevel(floor=>floor || 1)
+    setLevel(floor=>selectedFloor ?? (floor || 1))
     setInside(true)
   }
 
@@ -297,6 +315,7 @@ function Explorer({data,back,onMapReady,initialPropertyId}) {
   }
 
   function closeProperty() {
+    setExteriorScene(false)
     setDetails(false)
     setSheetCollapsed(true)
     setMode('map')
@@ -305,6 +324,7 @@ function Explorer({data,back,onMapReady,initialPropertyId}) {
     content.current?.scrollTo({top:0,behavior:'instant'})
   }
   function inspectBuilding(feature) {
+    setExteriorScene(false)
     const target=property.amenityTargets?.[feature]
     const fallback={
       entry:{point:[5.7,2.3,14.9],label:'Ground-floor lobby',radii:[5,3.5,5]},
@@ -346,10 +366,10 @@ function Explorer({data,back,onMapReady,initialPropertyId}) {
   }
 
   const mapWorkspace = <div className={`explorer-workspace ${neighbourhood ? 'is-neighbourhood' : ''} ${facility || googleNearby ? 'has-destination' : ''}`}>
-    <div className={`explorer-stage ${showInterior ? 'explorer-building-interior' : ''}`}>
+    <div className={`explorer-stage ${showInterior ? 'explorer-building-interior' : showExteriorScene ? 'explorer-exterior-scene' : ''}`}>
       <Suspense fallback={<div className="map-status" role="status">Preparing the exploration environment…</div>}>
-        {!issue && <div className="explorer-map-frame" hidden={showInterior}>
-          <EsriMap key={mapAttempt} {...{property,solar,controller,radius,facilities,facility,hoveredFacility,selected,basemap}} showNearby={neighbourhood} paused={showInterior || googleNearby} level={propertyPage && !neighbourhood ? level : 0}
+        {!issue && <div className="explorer-map-frame" hidden={showInterior || showExteriorScene}>
+          <EsriMap key={mapAttempt} {...{property,solar,controller,radius,facilities,facility,hoveredFacility,selected,basemap}} showNearby={neighbourhood} paused={showInterior || showExteriorScene || googleNearby} level={propertyPage && !neighbourhood ? level : 0}
             properties={data.properties} onSelect={neighbourhood ? recenterNeighbourhood : chooseProperty} onFacility={chooseFacility} onFacilityHover={setHoveredFacility}
             onStatus={setMapStatus} onImageryStatus={setImageryStatus}/>
           {basemap==='satellite' && <SatelliteGrade solar={solar}/>}
@@ -360,19 +380,19 @@ function Explorer({data,back,onMapReady,initialPropertyId}) {
           {property.exterior && <button onClick={exploreBuilding}>Open exterior model</button>}
           <button onClick={()=>{setMapStatus('loading');setImageryStatus('loading');retryMap(n=>n+1)}}>Retry map</button>
         </div>}
-        {!issue && !showInterior && imageryStatus==='unavailable' && <p className="map-note" role="status">Map imagery is unavailable.</p>}
+        {!issue && !showInterior && !showExteriorScene && imageryStatus==='unavailable' && <p className="map-note" role="status">Map imagery is unavailable.</p>}
       </Suspense>
       {showLocalBuilding && <Suspense fallback={<div className="map-status" role="status">Loading the 3D model…</div>}>
         <LocalBuilding key={`${property.id}:${showInterior}`} {...{property,solar,level,interiorBack}} interior={showInterior} initialView={interiorView}
-          onLevel={setLevel} onEnter={()=>enterInterior()} onReady={markSceneReady}/>
+          onLevel={setLevel} onFloorEnter={floor=>enterInterior('walk',floor)} onEnter={()=>enterInterior()} onReady={markSceneReady}/>
       </Suspense>}
-      {showInterior && <button className="mobile-back-map platform-secondary" onClick={()=>{setInside(false);content.current?.scrollTo({top:0,behavior:'instant'})}}><ArrowLeft size={17}/> Back to Map</button>}
+      {showInterior && <button className="mobile-back-map platform-secondary" onClick={()=>{setInside(false);content.current?.scrollTo({top:0,behavior:'instant'})}}><ArrowLeft size={17}/> Back to Exterior</button>}
       <TimeControls {...timeControls}/>
-      {!issue && !showInterior && <div className="map-layer-switch" aria-label="Map layers">
+      {(!issue || showExteriorScene) && !showInterior && <div className="map-layer-switch" role="group" aria-label="Map layers">
         {[['street','Map'],['satellite','Satellite'],...(googleKey?[['photorealistic','Photorealistic']]:[])].map(([key,label])=>
-          <button key={key} aria-pressed={basemap===key} onClick={()=>changeBasemap(key)}>{label}</button>)}
+          <button key={key} aria-pressed={!showExteriorScene && basemap===key} onClick={()=>changeBasemap(key)}>{label}</button>)}
       </div>}
-      {propertyPage && !neighbourhood && !showInterior && !issue && <div className="neighbourhood-map-tools" role="group" aria-label="Building camera controls">
+      {propertyPage && !neighbourhood && !showInterior && !showExteriorScene && !issue && <div className="neighbourhood-map-tools" role="group" aria-label="Building camera controls">
         <button aria-label="Zoom in" title="Zoom in" onClick={()=>controller.current?.zoom(.25)}><Plus size={19}/></button>
         <button aria-label="Zoom out" title="Zoom out" onClick={()=>controller.current?.zoom(-1/3)}><Minus size={19}/></button>
         <button aria-label="Rear view" title="Rear view" onClick={()=>controller.current?.flyTo(property,false,undefined,{heading:180})}><Compass size={19}/></button>
@@ -398,7 +418,7 @@ function Explorer({data,back,onMapReady,initialPropertyId}) {
       {googleNearby && <Suspense fallback={<div className="map-status" role="status">Loading Google Places…</div>}><GoogleNearby key={property.id} {...{property,radius}} close={()=>setGoogleNearby(false)}/></Suspense>}
 
     </div>
-    {neighbourhood && <Nearby {...{property,radius,setRadius,category,setCategory,facilities,facility,hoveredFacility,setHoveredFacility,facilitySearch,setFacilitySearch,categories}} collapsed={nearbyCollapsed} toggle={()=>setNearbyCollapsed(value=>!value)} choose={chooseFacility} clearFacility={()=>setFacilityId('')} close={goBack} openGoogle={()=>setGoogleNearby(true)}/>}
+    {neighbourhood && <Nearby {...{property,radius,changeRadius,setRadius,category,setCategory,facilities,facility,hoveredFacility,setHoveredFacility,facilitySearch,setFacilitySearch,categories}} collapsed={nearbyCollapsed} toggle={()=>setNearbyCollapsed(value=>!value)} choose={chooseFacility} clearFacility={()=>setFacilityId('')} close={goBack} openGoogle={()=>setGoogleNearby(true)}/>}
     {!neighbourhood && <aside className="portfolio-sidebar" data-collapsed={sheetCollapsed} ref={sidebar} aria-label="Property portfolio">
       <div className="portfolio-sidebar-heading">
         <h2>{details ? <><span className="desktop-sheet-title">Property details</span><span className="mobile-sheet-title">{property.name}</span></> : 'John Christenbury'}</h2>
@@ -413,7 +433,7 @@ function Explorer({data,back,onMapReady,initialPropertyId}) {
           {property.interiorModel ? <button className="platform-secondary" onClick={()=>openTour('walk')}><Building2 size={16}/> Explore Interior</button> : <button className="platform-secondary" disabled><Building2 size={16}/> Interior view — Coming soon</button>}
           <button className="platform-secondary" onClick={viewPropertyDetails}>Property Details</button>
         </div>
-        <Details {...{property,exploreBuilding,inside,level}} expanded={propertyPage} onLevel={setLevel} onEnter={()=>enterInterior()} onExterior={()=>setInside(false)}/>
+        <Details {...{property,inside,level}} expanded={propertyPage} onLevel={setLevel} onFloorEnter={floor=>enterInterior('walk',floor)} onEnter={()=>enterInterior()} onExterior={()=>setInside(false)}/>
       </> : <>
           <label className="portfolio-search"><Search size={16}/><input type="search" placeholder="Search property or address" aria-label="Search properties" value={search} onChange={event=>setSearch(event.target.value)}/></label>
           <div className="portfolio-quick-filters" aria-label="Portfolio status filters">
@@ -430,10 +450,11 @@ function Explorer({data,back,onMapReady,initialPropertyId}) {
             const photo=item.photo || propertyModel?.photo
             const isHot=['The Live Oak Building','8845 Red Oak Boulevard','Three Resource Square'].includes(item.name)
             return <li key={item.id} className="portfolio-property-card">
-              {photo && <img src={photo} alt="Exterior view of ${item.name}" loading="eager"/>}
+              {photo && <img src={photo} alt={`Exterior view of ${item.name}`} loading="eager"/>}
               <div className="portfolio-property-content">
                 <div className="portfolio-property-status"><span>{item.propertyType ?? item.type}</span>{isHot && <b>Hot</b>}</div>
-                <strong>{item.name}</strong>
+                {item.propertyId ? <strong><button type="button" className="portfolio-property-name"
+                  onClick={()=>chooseProperty(item.propertyId)}>{item.name}</button></strong> : <strong>{item.name}</strong>}
                 <p>{item.address}</p>
                 {item.space && <small>{item.space}</small>}
                 <div className="portfolio-property-actions">

@@ -5,6 +5,9 @@ export const wallHeight = 3.15
 export const arrival = {x:0,z:13,yaw:0,pitch:0}
 export const walls = []
 export const furniture = []
+export const doors = []
+export const stairCenters = [-17,17]
+export const liftCenters = [-2.49,2.49]
 
 function horizontal(x1,x2,z) {walls.push([(x1+x2)/2,z,x2-x1,.16])}
 function vertical(x,z1,z2) {walls.push([x,(z1+z2)/2,.16,z2-z1])}
@@ -15,6 +18,7 @@ function enclosure(x,z,w,d,doorOnSouth) {
   horizontal(west,east,doorOnSouth ? north : south)
   horizontal(west,x-.65,doorOnSouth ? south : north)
   horizontal(x+.65,east,doorOnSouth ? south : north)
+  doors.push([x,doorOnSouth ? south : north,doorOnSouth ? -1 : 1])
 }
 
 // Twin service cores frame the central circulation spine.
@@ -24,7 +28,7 @@ for (const side of [-1,1]) {
   for (const offset of [-6,-2,2,6]) vertical(x+offset,-4.5,1.9)
   for (const edge of [-1,1]) {
     for (const offset of [22,26.6,31.2]) {
-      const cx=side*offset, z=edge*16.5
+      const cx=side*offset, z=edge*15.25
       enclosure(cx,z,4.6,5.3,edge===-1)
       furniture.push(['meeting',cx,z,edge])
     }
@@ -107,4 +111,4 @@ export function route(from,destination) {
   return []
 }
 
-export const resourceSquare = {width,depth,arrival,walls,furnitureBounds,perimeter,rooms,canWalk,route}
+export const resourceSquare = {width,depth,arrival,walls,doors,stairCenters,liftCenters,furniture,furnitureBounds,perimeter,rooms,canWalk,route}

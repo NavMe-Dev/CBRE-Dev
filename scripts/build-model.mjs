@@ -1,6 +1,6 @@
 import { writeFileSync, mkdirSync } from 'node:fs'
 import {
-  BoxGeometry, IcosahedronGeometry, CylinderGeometry, Group, Mesh, MeshStandardMaterial, Scene
+  BoxGeometry, BufferAttribute, BufferGeometry, Color, PlaneGeometry, Shape, ShapeGeometry, Quaternion, Vector3, IcosahedronGeometry, CylinderGeometry, DoubleSide, TorusGeometry, Group, Mesh, MeshStandardMaterial, Scene
 } from 'three'
 import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
@@ -37,7 +37,18 @@ function mesh(parent, material, geometry, x, y, z) {
   parent.add(new Mesh(geometry, materials[material]))
 }
 function box(parent, material, x, y, z, width, height, depth) {
-  mesh(parent, material, new BoxGeometry(width, height, depth), x, y, z)
+  const geometry = new BoxGeometry(width, height, depth)
+  if (materials[material].vertexColors) {
+    const position = geometry.getAttribute('position')
+    const colors = []
+    for (let vertex = 0; vertex < position.count; vertex++) {
+      const top = position.getY(vertex) > 0
+      const tint = new Color(top ? '#e9f4ff' : '#8a9c91')
+      colors.push(tint.r, tint.g, tint.b)
+    }
+    geometry.setAttribute('color', new BufferAttribute(Uint8Array.from(colors), 3, true))
+  }
+  mesh(parent, material, geometry, x, y, z)
 }
 
 function batch(group) {
@@ -58,122 +69,374 @@ function batch(group) {
   }
 }
 
-const building = makeGroup('Building')
-const levels = 4
-const rise = 3.65
-const wingCenters = [-21.4,21.4]
-const glassFinishes = ['glass', 'glassLight', 'glass', 'glassShade', 'glass']
+Object.assign(materials, Object.fromEntries(Object.entries({
+  limestone: ['#c9bbab', .83, 0], limestoneJoint: ['#aa988a', .86, 0],
+  rearStone: ['#a18c80', .82, 0], entryStone: ['#a9826e', .8, 0],
+  aluminum: ['#dadfdd', .32, .1], membrane: ['#a9a69d', .92, 0],
+  glassSky: ['#81a5bb', .23, .16], glassBlue: ['#54839e', .25, .18],
+  glassGarden: ['#47686a', .27, .14], mulch: ['#896444', .98, 0],
+  foliage: ['#ffffff', .88, 0], turf: ['#748c4d', .98, 0], oakGreen: ['#476333', .98, 0], oliveGreen: ['#658340', .98, 0],
+  sunGreen: ['#82984c', .96, 0], pond: ['#294b43', .21, .26],
+  ripple: ['#638e87', .4, .1], spray: ['#bedbd9', .36, 0]
+}).map(([name, [color, roughness, metalness]]) => [name, new MeshStandardMaterial({name, color, roughness, metalness})])))
 
-for (let index = 0; index < levels; index++) {
+for (const name of ['glassSky', 'glassBlue', 'glassGarden']) materials[name].vertexColors = true
+
+materials.turf.vertexColors = true
+materials.foliage.vertexColors = true
+materials.foliage.side = DoubleSide
+materials.oliveGreen.side = DoubleSide
+
+const building = makeGroup('Building')
+// Esri imagery gives a roof footprint of roughly 82 × 36 m.
+// The 11-foot unfinished ceilings allow for a floor-to-floor estimate of 4.56 m.
+building.scale.set(1.42, 1.25, 1.34)
+const rise = 3.65
+const glazing = ['glassBlue', 'glassSky', 'glassBlue', 'glassGarden', 'glassBlue']
+
+// Positive Z faces the parking entrance. The garden elevation gets its own bay pattern.
+function windowBay(parent, x, z, side, finish, width, height, y, normalAxis = 'z') {
+  const pane = (material, offset, w, h, centerY, depth) => {
+    if (normalAxis === 'z') box(parent, material, x, centerY, z + side * offset, w, h, depth)
+    else box(parent, material, x + side * offset, centerY, z, depth, h, w)
+  }
+  pane('aluminum', .035, width, height, y, .1)
+  pane(finish, .096, width - .12, height - .12, y, .035)
+  pane('aluminum', .124, .046, height, y, .032)
+  pane('aluminum', .124, width, .046, y - height * .28, .032)
+}
+
+function curtainWall(parent, start, end, z, side, floor) {
+  const count = Math.round((end - start) / 1.35)
+  const bay = (end - start) / count
+  const y = rise / 2
+  for (let index = 0; index < count; index++) {
+    const x = start + (index + .5) * bay
+    box(parent, glazing[(index + floor) % glazing.length], x, y, z, bay, rise, .12)
+    box(parent, 'aluminum', x - bay / 2, y, z + side * .08, .055, rise, .06)
+  }
+  box(parent, 'aluminum', end, y, z + side * .08, .055, rise, .06)
+  for (const rail of [.06, .76, 2.95]) {
+    box(parent, 'aluminum', (start + end) / 2, rail, z + side * .08, end - start, .067, .06)
+  }
+}
+
+for (let index = 0; index < 4; index++) {
   const floor = makeGroup(`Floor_${index + 1}`, building)
   floor.position.y = index * rise
-  const facade = makeGroup(`Facade_${index + 1}`, floor)
-  const windows = makeGroup(`Windows_${index + 1}`, floor)
   const y = rise / 2
-  box(facade, 'stoneDark', 0, y, -13.82, 57.4, rise+.04, .12)
-  box(floor, 'stone', 0, .2, 0, 57.4, .4, 27)
-  for (const center of wingCenters) {
-    box(facade, 'stone', center, y, 0, 15, rise, 26.8)
-    for (let bay = 0; bay < 6; bay++) {
-      const x = center - 6.25 + bay * 2.5
-      for (const z of [-13.45,13.45]) {
-        box(windows, 'metal', x, y + .12, z, 1.85, 2.56, .12)
-        box(windows, glassFinishes[(bay + index) % 5], x, y + .12, z + Math.sign(z) * .08, 1.68, 2.39, .10)
-        box(windows, 'metal', x, y + .12, z + Math.sign(z) * .15, .055, 2.45, .04)
+  box(floor, 'limestone', 0, y, 0, 57.4, rise, 26.8)
+
+  // Five paired windows on the left and six on the right frame the wide entrance glazing.
+  for (const [start, end, count, front] of [[-28.7,-15,5,13.6],[13.9,21.4,3,13.65],[21.4,28.7,3,14.05]]) {
+    box(floor, 'limestone', (start + end) / 2, y, 13.1, end - start, rise, (front - 13.1) * 2)
+    const bay = (end - start) / count
+    for (let column = 0; column < count; column++) {
+      const x = start + (column + .5) * bay
+      windowBay(floor, x, front, 1, glazing[(column + index) % glazing.length], bay * .67, 2.55, y)
+      box(floor, 'limestoneJoint', start + column * bay, y, front + .008, .018, rise, .025)
+    }
+    for (const rail of [.2, 3.33]) {
+      box(floor, 'limestoneJoint', (start + end) / 2, rail, front + .015, end - start, .028, .027)
+    }
+  }
+
+  if (index >= 2) curtainWall(floor, -15, 13.9, 13.86, 1, index)
+  else {
+    for (let column = 0; column < 10; column++) {
+      const x = -13.55 + column * 2.88
+      windowBay(floor, x, 13.4, 1, glazing[(column + index + 2) % glazing.length], 1.89, 3.1, y)
+    }
+  }
+  if (index < 3) {
+    for (const x of [1.95, 6.35]) box(floor, 'entryStone', x, y, 14.1, .85, rise, 1.15)
+    curtainWall(floor, 2.38, 5.92, 14.16, 1, index)
+    if (index === 0) {
+      box(floor, 'glassGarden', 4.15, 1.15, 14.28, 2.5, 2.3, .1)
+      for (const x of [2.9, 4.15, 5.4]) box(floor, 'aluminum', x, 1.15, 14.36, .055, 2.3, .07)
+      box(floor, 'aluminum', 4.15, 2.86, 15.35, 4.85, .29, 2.95)
+    }
+    if (index === 2) box(floor, 'aluminum', 4.15, 2.62, 14.65, 5.25, 1.06, 1.05)
+  }
+
+  for (const side of [-1, 1]) {
+    for (let column = 0; column < 10; column++) {
+      const z = -11.9 + column * 2.64
+      if (column === 4) {
+        box(floor, 'glassSky', side * 28.77, y, z, .14, rise, 1.23)
+        for (const offset of [-.61, 0, .61]) box(floor, 'aluminum', side * 28.86, y, z + offset, .05, rise, .047)
+        box(floor, 'aluminum', side * 28.86, .12, z, .05, .08, 1.24)
+      } else {
+        windowBay(floor, side * 28.7, z, side, glazing[(column + index) % glazing.length], 1.65, 2.55, y, 'x')
+        box(floor, 'limestoneJoint', side * 28.71, y, z - 1.27, .025, rise, .023)
       }
     }
   }
-  for (let bay = 0; bay < 10; bay++) {
-    const z = -11.7 + bay * 2.6
-    for (const x of [-28.93,28.93]) {
-      box(windows, 'metal', x, y + .12, z, .17, 2.55, 1.84)
-      box(windows, glassFinishes[(bay + index) % 5], x + Math.sign(x) * .11, y + .12, z, .07, 2.38, 1.67)
-    }
-  }
 
-  box(facade, 'stone', 0, y, -1.07, 28.5, rise, 24.15)
-  box(facade, 'stoneLight', -28.72, y, 0, .20, rise+.12, 27.2)
-  box(facade, 'stoneLight', 28.72, y, 0, .20, rise+.12, 27.2)
-  const upper = index > 1
-  if (!upper) box(facade, 'stoneLight', 0, y, 12.85, 28.6, rise, 1.05)
-  for (let bay = 0; bay < 18; bay++) {
-    const x = -13.65 + bay * 1.6
-    box(windows, 'metal', x, y, 13.5, upper ? 1.605 : 1.13, upper ? rise : 2.66, .16)
-    box(windows, glassFinishes[(bay + 2 * index) % 5], x, y, 13.6, upper ? 1.51 : 1, upper ? rise - .11 : 2.5, .09)
-    for (const offset of upper ? [-.86,.86] : [0]) {
-      box(windows, 'metal', x, y + offset, 13.67, upper ? 1.6 : 1.12, .065, .05)
+  for (const [start, end, count] of [[-26,-12,6],[9,23.5,6]]) {
+    box(floor, 'rearStone', (start + end) / 2, y, -13.4, end - start, rise, .78)
+    const bay = (end - start) / count
+    for (let column = 0; column < count; column++) {
+      const x = start + (column + .5) * bay
+      const middle = index === 1 || index === 2
+      windowBay(floor, x, -13.79, -1, glazing[(column + index) % glazing.length],
+        bay * .69, middle ? rise - (index === 1 ? .36 : .47) : 2.62,
+        middle ? y + (index === 1 ? .18 : -.235) : y)
+      box(floor, 'limestoneJoint', start + column * bay, y, -13.803, .023, rise, .024)
     }
-    box(windows, glassFinishes[(bay + index) % 5], x, y, -13.48, 1.18, 2.48, .16)
   }
-  box(facade, 'stone', 0, y, -13.27, 28.75, rise, .3)
-  if (index < 3) {
-    const entry = makeGroup(`Entrance_${index + 1}`, floor)
-    for (const x of [3.2,8.2]) box(entry, 'bronze', x, y, 13.86, .74, rise, .9)
-    if (index === 0) {
-      box(entry, 'glassShade', 5.7, 1.4, 13.99, 3.1, 2.8, .38)
-      for (const x of [4.25,5.7,7.15]) box(entry, 'metal', x, 1.45, 14.26, .075, 2.88, .08)
-      box(entry, 'metal', 5.7, 3.16, 15.0, 4.75, .28, 2.65)
-    }
-    if (index === 2) box(entry, 'metal', 5.7, 2.65, 14.42, 5.8, 1.16, .95)
-    batch(entry)
+  for (const [start, end] of [[-28.7,-26],[-12,9],[23.5,28.7]]) {
+    curtainWall(floor, start, end, -13.53, -1, index)
   }
+  if (index !== 2) box(floor, 'rearStone', 0, .19, -13.64, 57.4, .38, .24)
   batch(floor)
-  batch(facade)
-  batch(windows)
 }
 
 const roof = makeGroup('Roof', building)
-box(roof, 'roof', 0, 14.69, 0, 57.72, .2, 27.2)
-for (const x of wingCenters) box(roof, 'stoneLight', x, 14.85, 0, 15.2, .55, 27.2)
-for (const z of [-13.52,13.52]) box(roof, 'metal', 0, 14.9, z, 28.7, .52, .27)
-box(roof, 'stone', -2.8, 15.05, -4, 15.6, .6, 8.4)
-box(roof, 'stoneDark', -20.2, 15.02, 0, 4.8, .82, 19.6)
-box(roof, 'stoneDark', 20.2, 15.02, 0, 4.8, .82, 19.6)
-for (const [x,z] of [[-9,8],[-5,8],[9,-7],[15,-7],[24,5],[-24,5]]) {
-  box(roof, 'roof', x,15.42,z,3.8,.62,2.2)
-  box(roof, 'metal', x,15.75,z,3.55,.08,1.95)
+box(roof, 'membrane', 0, 14.68, 0, 57.45, .19, 27.7)
+for (const x of [-28.65, 28.65]) box(roof, 'limestone', x, 14.89, 0, .26, .56, 27.7)
+for (const [start, end, z, height, finish] of [
+  [-28.7,-15,13.59,.56,'limestone'], [-15,13.9,13.86,.77,'aluminum'],
+  [13.9,21.4,13.64,.56,'limestone'], [21.4,28.7,14.04,.6,'limestone'],
+  [-28.7,28.7,-13.74,.52,'rearStone']
+]) {
+  box(roof, finish, (start + end) / 2, 14.6 + height / 2, z, end - start, height, .26)
+}
+// The taller central roof enclosure sits behind the fourth-floor curtain wall.
+const raisedRoof = makeGroup('Raised_Central_Roof', roof)
+const enclosure = {x:-1.1, z:-.65, width:31.6, depth:8.4, base:14.7, height:1.62}
+const top = enclosure.base + enclosure.height
+box(raisedRoof, 'limestone', enclosure.x, enclosure.base + enclosure.height / 2, enclosure.z,
+  enclosure.width, enclosure.height, enclosure.depth)
+box(raisedRoof, 'membrane', enclosure.x, top + .04, enclosure.z,
+  enclosure.width - .14, .10, enclosure.depth - .14)
+for (const sign of [-1, 1]) {
+  const edge = enclosure.z + sign * enclosure.depth / 2
+  box(raisedRoof, 'aluminum', enclosure.x, top + .11, edge, enclosure.width + .12, .17, .14)
+  box(raisedRoof, 'aluminum', enclosure.x + sign * enclosure.width / 2, top + .11, enclosure.z,
+    .14, .17, enclosure.depth + .12)
+  for (let panel = 1; panel < 13; panel++) {
+    const x = enclosure.x + enclosure.width * (panel / 13 - .5)
+    box(raisedRoof, 'limestoneJoint', x, enclosure.base + enclosure.height / 2, edge + sign * .011,
+      .026, enclosure.height, .028)
+  }
+}
+batch(raisedRoof)
+for (const [x,z] of [[-20,5],[-8,6],[8,6],[17,-6],[23,4]]) {
+  box(roof, 'membrane', x, 15.04, z, 2.75, .55, 1.72)
+  box(roof, 'aluminum', x, 15.34, z, 2.82, .09, 1.79)
 }
 batch(roof)
 
-const landscape = makeGroup('Landscaping')
-box(landscape, 'lawn', 0, -.62, 0, 94, 1.05, 68)
-for (const [x,z] of [[-36,12],[-36,-11],[35,-11],[37,7],[20,-20],[8,-22],[-15,-21],[-24,17],[-12,17],[15,17],[28,16],[-38,27],[38,27],[-35,-26],[33,-26]]) {
-  const height = 2.9 + Math.abs(Math.sin(x * z)) * 2.9
-  mesh(landscape, 'wood', new CylinderGeometry(.10,.16,height*.67,6), x,height*.32,z)
-  for (const [dx,dy,dz,radius] of [[0,.75,0,.36],[-.18,.67,.04,.24],[.17,.69,.10,.25],[.06,.9,-.09,.24],[.07,.67,-.17,.23]]) {
-    const crown = new IcosahedronGeometry(height * radius, 1).scale(1, .9, .86)
-    mesh(landscape, dy > .8 ? 'leavesLight' : 'leaves', crown, x + dx * height, dy * height, z + dz * height)
+function oval(group, finish, x, y, z, width, depth, thickness, segments = 24) {
+  const shape = new CylinderGeometry(1, 1, thickness, segments).scale(width / 2, 1, depth / 2)
+  mesh(group, finish, shape, x, y, z)
+}
+
+function seededRandom(seed) {
+  let value = seed >>> 0
+  return () => {
+    value = (Math.imul(value, 1664525) + 1013904223) >>> 0
+    return value / 4294967296
   }
 }
-for (let x = -25; x <= 25; x += 2.6) {
-  if (x > 2 && x < 10) continue
-  box(landscape, 'leaves', x,.28,14.33,2.4,.65,.95)
+
+function branch(group, start, end, width, tipWidth) {
+  const direction = new Vector3().subVectors(end, start)
+  const geometry = new CylinderGeometry(tipWidth, width, direction.length(), 6)
+  geometry.applyQuaternion(new Quaternion()
+    .setFromUnitVectors(new Vector3(0, 1, 0), direction.normalize()))
+  const center = new Vector3().addVectors(start, end).multiplyScalar(.5)
+  mesh(group, 'wood', geometry, center.x, center.y, center.z)
 }
+
+const leafColors = ['#354c25', '#4e652c', '#586e32', '#687d3d', '#748748', '#8c9855']
+  .map(tone => new Color(tone))
+
+function tree(group, x, z, height, seed) {
+  const random = seededRandom(7919 + seed * 913 + Math.round(x * x + z * z))
+  const positions = []
+  const colors = []
+  const indices = []
+  const origin = new Vector3(x, 0, z)
+  const top = new Vector3(x + .24 - random() * .48, height * .88, z + .26 - random() * .52)
+  const fork = origin.clone().lerp(top, .56)
+  branch(group, origin, fork, height * .027, height * .017)
+  branch(group, fork, top, height * .017, height * .004)
+  for (let limb = 0; limb < 11; limb++) {
+    const angle = limb * 2.4 + random() * .4
+    const spread = height * (.16 + random() * .17)
+    const start = origin.clone().lerp(top, .42 + random() * .34)
+    const end = new Vector3(x + Math.cos(angle) * spread, height * (.61 + random() * .34), z + Math.sin(angle) * spread)
+    branch(group, start, end, height * .009, height * .0016)
+    for (let twig = 0; twig < 7; twig++) {
+      const direction = random() * Math.PI * 2
+      const base = start.clone().lerp(end, .52 + random() * .45)
+      const tip = base.clone().add(new Vector3(
+        Math.cos(direction) * height * .095, height * (.04 + random() * .075), Math.sin(direction) * height * .095
+      ))
+      branch(group, base, tip, height * .0024, height * .0008)
+      for (let index = 0; index < 23; index++) {
+        const yaw = random() * Math.PI * 2
+        const radius = Math.sqrt(random()) * height * .104
+        const cy = tip.y + (random() - .5) * height * .14
+        const cx = tip.x + Math.cos(yaw) * radius
+        const cz = tip.z + Math.sin(yaw) * radius
+        const length = .12 + random() * .16
+        const width = length * (.35 + random() * .4)
+        const dx = Math.cos(yaw) * length
+        const dz = Math.sin(yaw) * length
+        const wx = -Math.sin(yaw) * width
+        const wz = Math.cos(yaw) * width
+        const rise = length * (random() - .46)
+        const offset = positions.length / 3
+        positions.push(cx-dx, cy-rise, cz-dz, cx+wx, cy+.025, cz+wz,
+          cx+dx, cy+rise, cz+dz, cx-wx, cy, cz-wz)
+        const color = leafColors[Math.floor(random() * leafColors.length)]
+        for (let corner = 0; corner < 4; corner++) colors.push(Math.round(color.r * 255), Math.round(color.g * 255), Math.round(color.b * 255))
+        indices.push(offset, offset+1, offset+2, offset, offset+2, offset+3)
+      }
+    }
+  }
+  const geometry = new BufferGeometry()
+  geometry.setAttribute('position', new BufferAttribute(Float32Array.from(positions), 3))
+  geometry.setAttribute('color', new BufferAttribute(Uint8Array.from(colors), 3, true))
+  geometry.setIndex(indices)
+  geometry.computeVertexNormals()
+  mesh(group, 'foliage', geometry, 0, 0, 0)
+}
+
+const planting = makeGroup('Foundation_Planting')
+planting.scale.set(1.42, 1, 1.34)
+const streetTrees = [[-26,16.7,4.4],[-18,16.6,4.8],[-10,16.6,4.3],[-3,16.6,4.4],[11.5,16.9,4.9],[19,16.8,4.4],[26.5,16.8,4.7]]
+streetTrees.forEach(([x,z,height], index) => {
+  oval(planting, 'mulch', x, .052, z, 3.8, 2.45, .07)
+  tree(planting, x, z, height, index)
+})
+for (const side of [-1, 1]) {
+  for (let index = 0; index < 5; index++) tree(planting, side * 31, -10 + index * 5.6, 4.4 + index % 3, index)
+}
+for (let x = -27; x <= 27; x += 1.65) {
+  const shape = new IcosahedronGeometry(.94, 1).scale(1.06, .61, .62)
+  mesh(planting, 'oakGreen', shape.clone(), x, .34, -14.6)
+  if (x < 1 || x > 7.3) mesh(planting, 'oliveGreen', shape, x, .34, 14.86)
+}
+batch(planting)
+
+const landscape = makeGroup('Garden_and_Pond')
+landscape.scale.set(1.42, 1, 1.34)
+const turf = new PlaneGeometry(205, 178, 82, 72).rotateX(-Math.PI / 2)
+const terrain = turf.attributes.position
+const grassColors = []
+for (let vertex = 0; vertex < terrain.count; vertex++) {
+  const x = terrain.getX(vertex)
+  const z = terrain.getZ(vertex) - 8
+  const gardenEdge = Math.max(0, Math.min(1, (Math.abs(x) - 29) / 22)) *
+    Math.max(0, Math.min(1, (Math.abs(z) - 18) / 13))
+  const variation = Math.sin(x * .29 + z * .16) * Math.sin(z * .34) + .32 * Math.cos(x * 1.8 - z * 2.1)
+  terrain.setY(vertex, -.034 + .18 * gardenEdge * variation)
+  const tone = .87 + .095 * variation
+  grassColors.push(tone, tone + .04, tone - .09)
+}
+turf.setAttribute('color', new BufferAttribute(Float32Array.from(grassColors), 3))
+turf.computeVertexNormals()
+mesh(landscape, 'turf', turf, 0, 0, -8)
+const pondCenter = [1.8, -33]
+function shoreline(material, y, width, depth) {
+  const outline = new Shape()
+  for (let index = 0; index < 80; index++) {
+    const angle = index / 80 * Math.PI * 2
+    const contour = 1 + .06 * Math.sin(angle * 3 + .5) + .04 * Math.cos(angle * 5)
+    const x = Math.cos(angle) * width * contour / 2
+    const z = Math.sin(angle) * depth * contour / 2
+    if (index === 0) outline.moveTo(x, z)
+    else outline.lineTo(x, z)
+  }
+  outline.closePath()
+  mesh(landscape, material, new ShapeGeometry(outline).rotateX(-Math.PI / 2), pondCenter[0], y, pondCenter[1])
+}
+shoreline('lawn', .004, 45.5, 19.4)
+shoreline('pond', .014, 44, 18)
+oval(landscape, 'ripple', pondCenter[0], .043, pondCenter[1], .66, .66, .04)
+for (const radius of [.7, 1.12, 1.7, 2.35]) {
+  mesh(landscape, 'ripple', new TorusGeometry(radius, .018, 5, 44).rotateX(-Math.PI / 2), pondCenter[0], .038, pondCenter[1])
+}
+const fountain = makeGroup('Fountain_Spray', landscape)
+fountain.position.set(pondCenter[0], .057, pondCenter[1])
+for (let jet = 0; jet < 18; jet++) {
+  const angle = jet * 2.4
+  const height = 1.4 + (jet % 6) * .41
+  const reach = .35 + (jet % 4) * .23
+  for (let drop = 1; drop <= 16; drop++) {
+    const t = drop / 16
+    const distance = reach * t
+    const y = height * Math.sin(t * Math.PI)
+    const geometry = new IcosahedronGeometry(.023 + (drop % 4) * .007, 0).scale(1, 1.8, 1)
+    mesh(fountain, 'spray', geometry, Math.cos(angle) * distance, y, Math.sin(angle) * distance)
+  }
+}
+batch(fountain)
+for (let index = 0; index < 105; index++) {
+  const angle = index * 2.4
+  const distance = .78 + (index % 7) * .024
+  const x = pondCenter[0] + Math.cos(angle) * 19.1 * distance
+  const z = pondCenter[1] + Math.sin(angle) * 7.7 * distance
+  oval(landscape, index % 3 ? 'oliveGreen' : 'oakGreen', x, .032, z, .24 + index % 5 * .052, .24, .008, 7)
+}
+for (const [x,z,height] of [[-14,-18,6.3],[-2,-19,7.4],[1,-18,7],[3.7,-19,6.4],[23,-17,7.5]]) {
+  mesh(landscape, 'wood', new CylinderGeometry(.085,.15,height,8), x,height/2,z)
+  const palm = makeGroup('Palm', landscape)
+  const positions = []
+  for (let index = 0; index < 13; index++) {
+    const angle = index * 2.4 + x
+    const forward = new Vector3(Math.cos(angle), 0, Math.sin(angle))
+    const side = new Vector3(-forward.z, 0, forward.x)
+    const reach = 1.25 + (index % 4) * .28
+    const point = t => new Vector3(x, height + t * (.75 - t * 1.22), z).addScaledVector(forward, t * reach)
+    for (let leaf = 0; leaf < 15; leaf++) {
+      const t = .14 + .85 * leaf / 15
+      const base = point(t)
+      const next = point(t + .04)
+      for (const sign of [-1, 1]) {
+        const width = Math.sin(t * Math.PI) * .38
+        const end = base.clone().addScaledVector(side, width * sign).addScaledVector(forward, .23)
+        end.y -= width * .5
+        positions.push(...base, ...next, ...end)
+      }
+    }
+  }
+  const geometry = new BufferGeometry()
+  geometry.setAttribute('position', new BufferAttribute(Float32Array.from(positions), 3))
+  geometry.computeVertexNormals()
+  mesh(palm, 'oliveGreen', geometry, 0, 0, 0)
+}
+const gardenTrees = [[-30,-38,8.5],[28,-40,9.2],[-43,-33,7.6],[-36,-36,7.1],[-26,-36,6],[-22,-23,4.8],[-11,-22,5.1],[6,-21,4.3],[17,-23,5.2],[24,-30,6.4],[33,-38,7],[41,-29,8],[39,12,6],[-43,8,7],[-44,26,7],[44,27,6]]
+gardenTrees.forEach(([x,z,height], index) => tree(landscape, x, z, height, index + 10))
 batch(landscape)
 
 const parking = makeGroup('Parking')
-box(parking, 'road', 0, -.09, 25, 83, .12, 15)
-box(parking, 'road', -36.25, -.09, 1, 7.4, .12, 40)
-box(parking, 'walks', 0, -.01, 17.9, 69, .15, 1.3)
-box(parking, 'walks', 5.7, -.01, 16.3, 4.5, .18, 4.4)
-for (const x of [-18,-7.5,16,27]) box(parking, 'lawnLight', x,.08,22.8,7.2,.16,2.3)
-for (let x = -36; x < 37; x += 2.6) {
-  for (const z of [20.2,30.35]) box(parking, 'stripes', x, -.021, z, .075, .024, 4.05)
+parking.scale.set(1.42, 1, 1.34)
+box(parking, 'road', 0, -.011, 27, 84, .04, 14)
+box(parking, 'road', -39, -.011, 7, 7.2, .04, 29)
+box(parking, 'walks', 0, .055, 19.4, 72, .11, 1.35)
+box(parking, 'walks', 4.15, .056, 17.75, 4.25, .11, 3.1)
+for (const x of [-24,-10,15,27]) oval(parking, 'lawnLight', x, .042, 26.8, 6.1, 2.3, .08)
+for (let x = -36; x < 38; x += 2.65) {
+  for (const z of [22.45,31.55]) box(parking, 'stripes', x, .016, z, .075, .014, 4.2)
 }
 batch(parking)
 
 mkdirSync('public/models', {recursive:true})
-const glb = await new GLTFExporter().parseAsync(scene, {binary:true})
-writeFileSync('public/models/three-resource-square.glb', Buffer.from(glb))
-
-// Export an overlay with the landscape omitted so Google remains the source of the surroundings.
 async function exportScene(name, content) {
   const buffer = await new GLTFExporter().parseAsync(content, {binary:true})
   writeFileSync(`public/models/${name}.glb`,Buffer.from(buffer))
 }
+await exportScene('three-resource-square', scene)
+
+// Local planting adds depth to the mapped view without covering aerial roads or terrain.
 const overlay = new Scene()
-overlay.add(building.clone(true))
-await exportScene('three-resource-square-building',overlay)
+overlay.add(building.clone(true), planting.clone(true))
+await exportScene('three-resource-square-building', overlay)
 
 const harris = new Scene()
 const harrisBuilding = makeGroup('Building',harris)

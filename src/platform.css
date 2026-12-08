@@ -930,3 +930,8 @@
   .local-experience .room-detail{left:8px;width:calc(100% - 155px)}
   .local-experience .dollhouse-room-tag{width:26px;height:26px}
 }
+
+.local-experience.camp-suite:is(.view-plan,.view-dollhouse){--floor-content-top:188px}
+@media(max-width:767px){
+  .local-experience.camp-suite:is(.view-plan,.view-dollhouse){--floor-content-top:176px}
+}

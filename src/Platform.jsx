@@ -53,7 +53,7 @@ function usePortfolio() {
   return {...result,retry:() => {setResult({data:null,error:false});retry(value=>value+1)}}
 }
 
-function Details({property,expanded,inside,level,onLevel,onFloorEnter,onEnter,onExterior}) {
+function Details({property,expanded,inside,level,onLevel,onFloorEnter,onEnter,onExterior,onInspect}) {
   return <section className="selected-property overlay-panel" aria-label="Selected property">
     <div className="selected-area"><MapPin size={15}/>{property.area}</div>
     <h2>{property.name}</h2>
@@ -65,6 +65,10 @@ function Details({property,expanded,inside,level,onLevel,onFloorEnter,onEnter,on
       <div><dt>Stories</dt><dd>{property.floorCount}</dd></div>
       {property.size && <div><dt>Building area</dt><dd>{property.size}</dd></div>}
       <div><dt>Year built</dt><dd>{property.built}</dd></div></dl>
+    {!inside && property.amenityTargets?.canopy && <div className="property-actions">
+      <button className="platform-secondary" onClick={()=>onInspect('canopy')}>View Keswick canopy</button>
+    </div>}
+    {property.interiorLabel && property.floorPlan && <p><a href={property.floorPlan} target="_blank" rel="noreferrer">{property.floorPlanLabel}</a></p>}
     {!property.interiorModel && <div className="interior-availability"><span>Interior tours</span><strong>Coming soon</strong></div>}
   </section>
 }
@@ -250,16 +254,18 @@ function Explorer({data,back,onMapReady,initialPropertyId}) {
   },[mapStatus])
 
   const hotPropertyNames = new Set(['The Live Oak Building','8845 Red Oak Boulevard','Three Resource Square'])
+  const portfolioOrder = ['three-resource-square','camp-north-end']
+  const portfolioRank = item => {
+    const rank = portfolioOrder.indexOf(item.propertyId ?? item.id)
+    return rank < 0 ? portfolioOrder.length : rank
+  }
   const matches = (data.listings ?? data.properties).filter(item=>{
     const matchesSearch=`${item.name} ${item.address} ${item.area ?? ''}`.toLowerCase().includes(search.toLowerCase().trim())
     const matchesHot=portfolioFilter==='all' || portfolioFilter==='hot' && hotPropertyNames.has(item.name)
     const matchesType=propertyTypeFilter==='all' || item.propertyType===propertyTypeFilter
     const matchesTransaction=transactionFilter==='all' || transactionFilter==='lease' && item.dealType==='lease' || transactionFilter==='sale-lease' && item.dealType==='sale-lease'
     return matchesSearch && matchesHot && matchesType && matchesTransaction
-  }).sort((first,second)=>
-    Number((second.propertyId ?? second.id)==='three-resource-square') -
-    Number((first.propertyId ?? first.id)==='three-resource-square')
-  )
+  }).sort((first,second)=>portfolioRank(first)-portfolioRank(second))
   function openNeighbourhood() {
     if (neighbourhood) {goBack(); return}
     rememberView()
@@ -433,7 +439,7 @@ function Explorer({data,back,onMapReady,initialPropertyId}) {
           {property.interiorModel ? <button className="platform-secondary" onClick={()=>openTour('walk')}><Building2 size={16}/> Explore Interior</button> : <button className="platform-secondary" disabled><Building2 size={16}/> Interior view — Coming soon</button>}
           <button className="platform-secondary" onClick={viewPropertyDetails}>Property Details</button>
         </div>
-        <Details {...{property,inside,level}} expanded={propertyPage} onLevel={setLevel} onFloorEnter={floor=>enterInterior('walk',floor)} onEnter={()=>enterInterior()} onExterior={()=>setInside(false)}/>
+        <Details {...{property,inside,level}} expanded={propertyPage} onLevel={setLevel} onFloorEnter={floor=>enterInterior('walk',floor)} onEnter={()=>enterInterior()} onExterior={()=>setInside(false)} onInspect={inspectBuilding}/>
       </> : <>
           <label className="portfolio-search"><Search size={16}/><input type="search" placeholder="Search property or address" aria-label="Search properties" value={search} onChange={event=>setSearch(event.target.value)}/></label>
           <div className="portfolio-quick-filters" aria-label="Portfolio status filters">
@@ -446,20 +452,21 @@ function Explorer({data,back,onMapReady,initialPropertyId}) {
           </div>
           <div className="portfolio-results-meta"><strong>{matches.length} properties</strong><span>Exterior portfolio</span></div>
           <ul className="portfolio-cards">{matches.map(item=>{
-            const propertyModel=data.properties.find(property=>property.id===item.propertyId)
+            const propertyModel=data.properties.find(property=>property.id===(item.propertyId ?? item.id))
+            const propertyId=propertyModel?.id
             const photo=item.photo || propertyModel?.photo
             const isHot=['The Live Oak Building','8845 Red Oak Boulevard','Three Resource Square'].includes(item.name)
             return <li key={item.id} className="portfolio-property-card">
               {photo && <img src={photo} alt={`Exterior view of ${item.name}`} loading="eager"/>}
               <div className="portfolio-property-content">
                 <div className="portfolio-property-status"><span>{item.propertyType ?? item.type}</span>{isHot && <b>Hot</b>}</div>
-                {item.propertyId ? <strong><button type="button" className="portfolio-property-name"
-                  onClick={()=>chooseProperty(item.propertyId)}>{item.name}</button></strong> : <strong>{item.name}</strong>}
+                {propertyId ? <strong><button type="button" className="portfolio-property-name"
+                  onClick={()=>chooseProperty(propertyId)}>{item.name}</button></strong> : <strong>{item.name}</strong>}
                 <p>{item.address}</p>
                 {item.space && <small>{item.space}</small>}
                 <div className="portfolio-property-actions">
-                  {item.propertyId ? <button type="button" className="platform-primary" onClick={()=>chooseProperty(item.propertyId)}>Exterior view</button> : <button type="button" className="platform-secondary" disabled>Exterior view soon</button>}
-                  {item.propertyId==='three-resource-square' ? <button type="button" className="platform-secondary" onClick={()=>{chooseProperty(item.propertyId,true);setMode('property-page');setInteriorView('walk');setLevel(1);setInside(true)}}>Interior</button> : <span>Interior <b>Coming soon</b></span>}
+                  {propertyId ? <button type="button" className="platform-primary" onClick={()=>chooseProperty(propertyId)}>Exterior view</button> : <button type="button" className="platform-secondary" disabled>Exterior view soon</button>}
+                  {propertyModel?.interiorModel ? <button type="button" className="platform-secondary" onClick={()=>{chooseProperty(propertyId,true);setMode('property-page');setInteriorView('walk');setLevel(1);setInside(true)}}>Interior</button> : <span>Interior <b>Coming soon</b></span>}
                 </div>
               </div>
             </li>

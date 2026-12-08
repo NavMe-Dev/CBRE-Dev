@@ -6,6 +6,7 @@ import gsap from 'gsap'
 import {ChevronDown,ChevronLeft,ChevronRight,ChevronUp,Compass,MapPin,RotateCcw} from 'lucide-react'
 import {fixedWalls,objects,rooms as sampleRooms} from './layout'
 import {resourceSquare} from './resourceSquare'
+import {campLevels} from './campNorthEnd'
 import ResourceSquareModel from './ResourceSquareModel'
 import FloorPlan,{FloorViewToolbar,roomBounds} from './FloorPlan'
 import BuildingFloors from './BuildingFloors'
@@ -127,6 +128,12 @@ function Model({url,interior,level,view,solar}) {
     const root = scene.clone(true)
     const accents = root.getObjectByName('Wall_Accents')
     if (view==='dollhouse' && accents) accents.visible=false
+    if(view==='dollhouse') {
+      const structure=root.getObjectByName('Roof_Structure')
+      if(structure) structure.visible=false
+      const mezzanine=root.getObjectByName('Mezzanine')
+      if(mezzanine) mezzanine.visible=level===2
+    }
     root.traverse(node => {
       if (!(node instanceof Mesh)) return
       node.castShadow = !['Parking','Landscaping'].includes(node.parent?.name) || node.material.name.startsWith('leaves')
@@ -143,7 +150,7 @@ function Model({url,interior,level,view,solar}) {
       if (interior && view==='dollhouse' && node.parent?.name==='Interior_Shell') node.material.clippingPlanes=[new Plane(new Vector3(0,-1,0),1.12)]
     })
     return root
-  },[scene,interior,view])
+  },[scene,interior,view,level])
   useEffect(() => () => copy.traverse(node => {if (node.userData.localMaterial) node.material.dispose()}),[copy])
   const invalidate = useThree(state=>state.invalidate)
   const {daylight,dusk}=atmosphereFor(solar)
@@ -225,7 +232,7 @@ function Lighting({solar,interior,layout,compact,view}) {
   </>
 }
 
-function ExteriorCamera({command,level,entryPose,floorRise}) {
+function ExteriorCamera({command,level,entryPose,floorRise,wide}) {
   const orbit = useRef(null)
   const narrow = useThree(state => state.size.width < 600)
   const aspect = useThree(state => state.size.width / Math.max(state.size.height, 1))
@@ -239,7 +246,7 @@ function ExteriorCamera({command,level,entryPose,floorRise}) {
     const camera=control.object
     const scale=narrow ? 1.29 : 1
     const garden=command.kind==='garden'
-    const start=new Vector3(...(garden ? [9,26,-145] : command.kind==='rear' ? [65,38,-91] : resetView)).multiplyScalar(scale)
+    const start=new Vector3(...(wide ? (command.kind==='rear' ? [112,70,-219] : [-125,66,225]) : garden ? [9,26,-145] : command.kind==='rear' ? [65,38,-91] : resetView)).multiplyScalar(scale)
     if (garden && aspect < 1.22) start.multiplyScalar(Math.min(1.35, 1.22 / aspect))
     const targetHeight=level ? (level-.5)*floorRise : 5
     if(command.kind==='entry' && !entered.current){
@@ -268,8 +275,8 @@ function ExteriorCamera({command,level,entryPose,floorRise}) {
       .to(camera.position,{x:start.x,y:start.y+(targetHeight-5),z:start.z},0)
       .to(camera,{fov:38},0)
     return ()=>{timeline.kill();running.current=null}
-  },[narrow,aspect,command,level,entryPose,floorRise,invalidate])
-  return <OrbitControls ref={orbit} enableDamping minDistance={30} maxDistance={238} maxPolarAngle={Math.PI*.493}
+  },[narrow,aspect,command,level,entryPose,floorRise,wide,invalidate])
+  return <OrbitControls ref={orbit} enableDamping minDistance={30} maxDistance={wide ? 480 : 238} maxPolarAngle={Math.PI*.493}
     onStart={()=>running.current?.kill()}/>
 }
 
@@ -334,7 +341,7 @@ function Walker({destination,move,look,level,onArrive,playerState,layout}) {
       if (allowed(x,player.z)) player.x=x
       if (allowed(player.x,z)) player.z=z
     }
-    camera.position.set(player.x,1.61,player.z)
+    camera.position.set(player.x,1.61+(layout?.elevation ?? 0),player.z)
     camera.rotation.set(player.pitch,player.yaw,0,'YXZ')
     if (move.current.size) invalidate()
 
@@ -359,14 +366,16 @@ function DollhouseCamera({layout,action}) {
   const invalidate=useThree(state=>state.invalidate)
   const span=layout ? [layout.width+11, layout.depth+10] : [21,17]
   const fit=Math.min(size.width/span[0],size.height/span[1])
+  const [centerX,centerZ]=layout?.center ?? [0,0]
+  const elevation=layout?.elevation ?? 0
 
   useLayoutEffect(()=>{
     const view=camera.current
     const controls=orbit.current
     if (!view || !controls) return
     if (!action?.zoom) {
-      view.position.set(...dollhousePosition)
-      controls.target.set(0,0,0)
+      view.position.set(dollhousePosition[0]+centerX,dollhousePosition[1]+elevation,dollhousePosition[2]+centerZ)
+      controls.target.set(centerX,elevation,centerZ)
       view.zoom=fit
     } else {
       view.zoom=MathUtils.clamp(view.zoom * (action.zoom>0 ? 1.27 : 1/1.27), fit*.72, fit*4)
@@ -374,7 +383,7 @@ function DollhouseCamera({layout,action}) {
     view.updateProjectionMatrix()
     controls.update()
     invalidate()
-  },[action,fit,invalidate])
+  },[action,fit,centerX,centerZ,elevation,invalidate])
 
   return <>
     <OrthographicCamera makeDefault ref={camera} position={dollhousePosition} near={.05} far={350}/>
@@ -386,30 +395,30 @@ function Viewport({property,interior,solar,level,destination,move,look,command,o
   const url = interior ? property.interiorModel : property.exterior
   const compact = matchMedia('(pointer:coarse)').matches
   return <Canvas key={view} onCreated={({gl,invalidate})=>{gl.localClippingEnabled=true;renderFrame.current=invalidate}} shadows="percentage" dpr={[1,compact ? 1.15 : 1.45]} frameloop={interior && view==='walk' && !compact ? 'always' : 'demand'}
-    camera={{position:interior ? (view==='walk' ? [0,1.61,layout?.arrival.z ?? 0] : dollhousePosition) : resetView, fov:interior ? view==='walk' ? 56 : 67 : 38,near:.05,far:550}}
+    camera={{position:interior ? (view==='walk' ? [layout?.arrival.x ?? 0,1.61+(layout?.elevation ?? 0),layout?.arrival.z ?? 0] : dollhousePosition) : resetView, fov:interior ? view==='walk' ? 56 : 67 : 38,near:.05,far:550}}
     fallback={<SceneMessage onReady={onReady}>WebGL is unavailable on this device.</SceneMessage>}>
     <FirstFrame onReady={onReady}/>
     <Lighting {...{solar,interior,layout,compact,view}} />
-    {layout ? <ResourceSquareModel view={view}/> : <Model url={url} interior={interior} level={level} view={view} solar={solar}/>}
+    {layout===resourceSquare ? <ResourceSquareModel view={view}/> : <Model url={url} interior={interior} level={level} view={view} solar={solar}/>}
     {interior ? <>
       {!layout && <OfficeAisle/>}
       {view==='walk' && !layout && <mesh receiveShadow position={[0,-.13,7.8]} rotation={[-Math.PI/2,0,0]}><planeGeometry args={[29,13]} /><meshStandardMaterial color="#657366" /></mesh>}
       {view==='walk' ? <>
         <Walker destination={destination} move={move} look={look} level={level} onArrive={onArrive} playerState={playerState} layout={layout} />
-        {selected && <RoomHighlight bounds={layout?.rooms.find(room=>room.id===selected)?.bounds ?? roomBounds[selected]}/>}
+        {selected && <RoomHighlight elevation={layout?.elevation} bounds={layout?.rooms.find(room=>room.id===selected)?.bounds ?? roomBounds[selected]}/>}
       </> : <>
         <DollhouseCamera {...{layout}} action={dollhouseAction}/>
-        {view==='dollhouse' && <ProjectRoomTags rooms={rooms} tags={roomTags}/>}
-        {selected && <RoomHighlight bounds={layout?.rooms.find(room=>room.id===selected)?.bounds ?? roomBounds[selected]}/>}
+        {view==='dollhouse' && <ProjectRoomTags rooms={rooms} tags={roomTags} elevation={layout?.elevation}/>}
+        {selected && <RoomHighlight elevation={layout?.elevation} bounds={layout?.rooms.find(room=>room.id===selected)?.bounds ?? roomBounds[selected]}/>}
       </>}
     </> : <>
       <mesh receiveShadow position={[0,-1.14,0]} rotation={[-Math.PI/2,0,0]}><planeGeometry args={[330,330]} /><meshStandardMaterial color="#879a83" /></mesh>
-      <ExteriorCamera command={command} level={level} entryPose={entryPose} floorRise={property.floorRise ?? 3.66}/>
+      <ExteriorCamera command={command} level={level} entryPose={entryPose} floorRise={property.floorRise ?? 3.66} wide={Boolean(property.cameraRange)}/>
     </>}
   </Canvas>
 }
 
-function ProjectRoomTags({rooms,tags}) {
+function ProjectRoomTags({rooms,tags,elevation=0}) {
   const projected = useMemo(()=>new Vector3(),[])
   useFrame(({camera,size}) => {
     const elements = tags.current?.children
@@ -418,7 +427,7 @@ function ProjectRoomTags({rooms,tags}) {
     rooms.forEach((room,index) => {
       const tag = elements[index]
       if (!tag) return
-      projected.set(room.bounds?.[0] ?? room.x,1.8,room.bounds?.[1] ?? room.z).project(camera)
+      projected.set(room.bounds?.[0] ?? room.x,1.8+elevation,room.bounds?.[1] ?? room.z).project(camera)
       const x = (projected.x+1)*size.width/2
       const y = (1-projected.y)*size.height/2
       tag.style.transform = `translate(${x}px,${y}px) translate(-50%,-50%)`
@@ -446,17 +455,17 @@ export function preloadExterior(url) {
   if(url) useGLTF.preload(url)
 }
 
-function RoomHighlight({bounds}) {
+function RoomHighlight({bounds,elevation=0}) {
   if (!bounds) return null
   const [x,z,width,depth]=bounds
-  return <mesh position={[x,.08,z]} rotation={[-Math.PI/2,0,0]}>
+  return <mesh position={[x,.08+elevation,z]} rotation={[-Math.PI/2,0,0]}>
     <planeGeometry args={[width,depth]}/><meshBasicMaterial color="#e7c6a0" transparent opacity={.18} depthWrite={false}/>
   </mesh>
 }
 
 export default function Experience3D({property,solar,interior,level,onLevel,onFloorEnter,onEnter,entryPose,onReady,startWithFloor,initialView,interiorBack}) {
   const activeLevel = interior ? level || 1 : level
-  const layout=interior && property.id==='three-resource-square' ? resourceSquare : null
+  const layout=interior ? property.id==='camp-north-end' ? campLevels[activeLevel] : property.id==='three-resource-square' ? resourceSquare : null : null
   const rooms=layout?.rooms ?? sampleRooms
   const roomTags = useRef(null)
   const [view,setView] = useState(initialView ?? (startWithFloor && !layout ? 'plan' : 'walk'))
@@ -546,7 +555,7 @@ export default function Experience3D({property,solar,interior,level,onLevel,onFl
     ['back','Move backward',ChevronDown],['right','Move right',ChevronRight]
   ]
 
-  return <div className={`local-experience view-${interior ? view : 'exterior'}`}>
+  return <div className={`local-experience view-${interior ? view : 'exterior'}${interior && property.id==='camp-north-end' ? ' camp-suite' : ''}`}>
     {interior && view==='plan' ? <FloorPlan level={activeLevel} selected={selected} onSelect={setSelected} layout={layout}/> :
     <div ref={stage} className="local-stage" tabIndex={interior ? 0 : undefined} aria-label={interior ? 'Interactive conceptual office. Use the walkthrough controls to navigate.' : 'Interactive conceptual exterior'}
       onPointerDown={event => {
@@ -584,10 +593,10 @@ export default function Experience3D({property,solar,interior,level,onLevel,onFl
       </button>
     </div> : <>
       <div className="walk-panel overlay-panel">
-        <div className="walk-heading"><div><strong>Floor explorer</strong><span className="walk-property">{property.name}</span></div></div>
+        <div className="walk-heading"><div><strong>Floor explorer</strong><span className="walk-property">{property.interiorLabel ?? property.name}</span></div></div>
         <div className="view-switch" role="group" aria-label="Floor viewing mode">{[['plan','2D plan'],['dollhouse','Dollhouse'],['walk','Walkthrough']].map(([key,label])=><button key={key} aria-pressed={view===key} onClick={()=>changeView(key)}>{label}</button>)}</div>
         <label className="floor-picker">Floor<select value={activeLevel} onChange={event => changeLevel(Number(event.target.value))}>
-          {Array.from({length:property.floorCount},(_,index) => <option key={index} value={index+1}>Floor {index+1}</option>)}
+          {Array.from({length:property.floorCount},(_,index) => <option key={index} value={index+1}>{property.floorLabels?.[index+1] ?? `Floor ${index+1}`}</option>)}
         </select></label>
         <label className="room-picker">Room
           <select className="walk-destination" aria-label={view==='walk' ? 'Walkthrough destination' : 'Select a room'}

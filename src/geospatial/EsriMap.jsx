@@ -233,7 +233,7 @@ export default function EsriMap({properties,property,solar,onSelect,onFacility,o
       const offset = new HeadingPitchRange(
         CesiumMath.toRadians((item.cameraHeading ?? 250)+heading),
         CesiumMath.toRadians(pitch ?? (context ? -28 : item.id==='three-resource-square' ? -16 : -22)),
-        range ?? (closeup ? 78 : context ? (canvas.clientWidth<560 ? 335 : 275) : (canvas.clientWidth<560 ? 175 : 145))
+        range ?? (closeup ? 78 : item.cameraRange ? item.cameraRange*(canvas.clientWidth<560 ? 1.35 : 1) : context ? (canvas.clientWidth<560 ? 335 : 275) : (canvas.clientWidth<560 ? 175 : 145))
       )
       viewer.camera.flyToBoundingSphere(new BoundingSphere(target,closeup ? 8 : 43), {
         offset,

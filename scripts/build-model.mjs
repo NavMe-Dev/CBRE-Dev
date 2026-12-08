@@ -554,3 +554,275 @@ batch(structure)
 batch(furniture)
 batch(wallAccents)
 await exportScene('concept-office',interior)
+
+const {campGround,campMezzanine}=await import('../src/three/campNorthEnd.js')
+Object.assign(materials,Object.fromEntries(Object.entries({
+  campSteel:['#45494a',.78,.15], campRib:['#656661',.83,.1], campRoof:['#d8d5c7',.92,0],
+  campBrick:['#916b54',.94,0], campTimber:['#947d60',.87,0], campOak:['#be9060',.66,0],
+  campPaving:['#aca89b',.97,0], campGlass:['#57869e',.26,.21], campNavy:['#233d52',.81,0],
+  campBlue:['#2d5c80',.9,0], campSeat:['#a79b6d',.88,0], campRug:['#686a65',.97,0],
+  campWhite:['#e6ded0',.91,0], campGrass:['#908355',.97,0], campRust:['#a35d37',.89,0],
+  campLight:['#ffdda3',.66,0], campStageScreen:['#283b57',.41,.05]
+}).map(([name,[color,roughness,metalness]])=>[name,new MeshStandardMaterial({name,color,roughness,metalness})])))
+materials.campLight.emissive.set('#ffc882')
+materials.campLight.emissiveIntensity=.2
+
+function campBeam(group,finish,a,b,thickness,depth=thickness) {
+  const start=new Vector3(...a),end=new Vector3(...b)
+  const direction=end.clone().sub(start)
+  const center=start.addScaledVector(direction,.5)
+  const geometry=new BoxGeometry(thickness,direction.length(),depth)
+  geometry.applyQuaternion(new Quaternion().setFromUnitVectors(new Vector3(0,1,0),direction.normalize()))
+  mesh(group,finish,geometry,center.x,center.y,center.z)
+}
+
+function campSlab(group,finish,outline,y) {
+  const shape=new Shape(outline.map(([x,z])=>({x,y:-z})))
+  shape.closePath()
+  mesh(group,finish,new ShapeGeometry(shape).rotateX(-Math.PI/2),0,y,0)
+}
+
+function truss(group,x,z,span,bottom,peak) {
+  const left=z-span/2,right=z+span/2
+  campBeam(group,'campTimber',[x,bottom,left],[x,bottom,right],.22)
+  for(const edge of [left,right]) {
+    campBeam(group,'campTimber',[x,bottom,edge],[x,peak,z],.25)
+    for(const fraction of [.25,.5,.75]) {
+      const tip=edge+(z-edge)*fraction
+      campBeam(group,'campTimber',[x,bottom,tip],[x,bottom+(peak-bottom)*fraction,tip],.13)
+      campBeam(group,'campTimber',[x,bottom,tip],[x,bottom+(peak-bottom)*(fraction+.25),tip+(z-edge)*.25],.13)
+    }
+  }
+}
+
+const campExterior=new Scene()
+const gamaGoat=makeGroup('Building',campExterior)
+const shell=makeGroup('Floor_1',gamaGoat)
+const exteriorLength=190, exteriorDepth=42
+box(shell,'campSteel',0,4.05,0,exteriorLength,8.1,exteriorDepth)
+for(const side of [-1,1]) {
+  const z=side*21
+  box(shell,'campBrick',0,.85,z+side*.11,190,1.7,.3)
+  box(shell,'campSteel',0,7.4,z+side*.09,190,1.32,.3)
+  for(let bay=0;bay<35;bay++) {
+    const x=-92+bay*5.38
+    box(shell,'campRib',x-2.43,4.35,z+side*.21,.29,6.87,.25)
+    const big=side===1 || bay%4!==2
+    const height=big ? 4.55 : 2.54
+    if(big || bay%2===0) {
+      box(shell,'campRib',x,4,z+side*.14,4.07,height+.14,.22)
+      box(shell, bay%5===1 ? 'glassShade' : 'campGlass',x,4,z+side*.29,3.93,height,.09)
+      for(const offset of [-1.3,0,1.3]) box(shell,'campSteel',x+offset,4,z+side*.35,.068,height,.085)
+      box(shell,'campSteel',x,4+.25*height,z+side*.35,3.95,.075,.07)
+    }
+    for(let rib=0;rib<8;rib++) {
+      const ribX=x-2.5+rib*.63
+      box(shell,'campRib',ribX,7.45,z+side*.25,.035,.95,.055)
+      box(shell,'campRib',ribX,1.41,z+side*.25,.035,.83,.055)
+    }
+  }
+  for(const x of [-95,95]) for(let bay=0;bay<7;bay++) {
+    const bayZ=-17.6+bay*5.8
+    if(x>0 && side===-1) continue
+    if(x<0 && side===1) continue
+    box(shell,'campRib',x+Math.sign(x)*.11,4.3,bayZ,.19,7,.25)
+    box(shell,'campGlass',x+Math.sign(x)*.14,3.96,bayZ+.68,.09,4,3.2)
+    for(const offset of [-.4,.67,1.72]) box(shell,'campSteel',x+Math.sign(x)*.2,3.96,bayZ+offset,.065,4,.056)
+  }
+}
+const upper=makeGroup('Floor_2',gamaGoat)
+box(upper,'campSteel',54,6.25,19.96,42,1.88,2)
+for(let index=0;index<9;index++) box(upper,'campGlass',35.6+index*4.6,6.23,21.04,3.68,1.47,.08)
+batch(shell)
+batch(upper)
+const gamaRoof=makeGroup('Roof',gamaGoat)
+for(const side of [-1,1]) {
+  // Keep the roof skin continuous along the length with a shallow pitch.
+  const panel=new BoxGeometry(190,.15,21.07).rotateX(side*Math.atan2(1.63,21))
+  mesh(gamaRoof,'campRoof',panel,0,8.94,side*10.5)
+  for(let index=0;index<28;index++) {
+    const x=-92+index*6.8
+    campBeam(gamaRoof,'campPaving',[x,8.22,side*21],[x,9.84,0],.032,.065)
+  }
+  for(const x of [-63,-18,33,70]) box(gamaRoof,'campRib',x,8.9,side*15,3.5,.65,2.15)
+}
+box(gamaRoof,'campRoof',0,10.1,0,158,.72,5.8)
+for(const side of [-1,1]) {
+  box(gamaRoof,'campGlass',0,9.75,side*2.91,157,.63,.08)
+  for(let index=0;index<27;index++) box(gamaRoof,'campSteel',-77+index*5.85,9.78,side*2.96,.11,.84,.12)
+}
+batch(gamaRoof)
+
+const porch=makeGroup('Keswick_Canopy_and_Porch',campExterior)
+for(const x of [-119,-114,-109,-104,-99]) {
+  truss(porch,x,0,7.23,9.73)
+}
+for(const z of [-21,-14,-7,0,7,14,21]) {
+  const y=9.73-Math.abs(z)*2.5/21
+  campBeam(porch,'campTimber',[-121,y,z],[-95,y,z],.18)
+}
+for(const x of [-119,-104]) for(const z of [-20.5,20.5]) {
+  box(porch,'campPaving',x,.36,z,.93,.72,.98)
+  box(porch,'campSteel',x,3.87,z,.34,6.42,.34)
+}
+box(porch,'campPaving',-104,.16,20.4,19,.32,4.25)
+for(let step=0;step<3;step++) box(porch,'campPaving',-103,.11+step*.074,22.9-step*.31,8,.16,.46)
+for(const side of [-1,1]) {
+  box(porch,'campPaving',-112,.36,side*25.8,17,.72,2.2)
+  box(porch,'mulch',-112,.73,side*25.8,16.75,.1,1.95)
+  for(let clump=0;clump<24;clump++) {
+    const x=-120+clump*.68
+    const spread=Math.sin(clump*2.4)*.63
+    for(let blade=0;blade<4;blade++) {
+      const lean=Math.sin(clump+blade*2.37)*.23
+      campBeam(porch,'campGrass',[x,.76,side*25.8+spread],[x+lean,1.04+(blade%3)*.19,side*25.8+spread+lean],.022)
+    }
+  }
+}
+for(const [x,z,tilt] of [[-119,28,-.24],[-115.2,29,.47]]) {
+  const sculpture=new CylinderGeometry(.88,1.03,3.8,24,1,true).rotateZ(tilt)
+  materials.campRust.side=DoubleSide
+  mesh(porch,'campRust',sculpture,x,1.9,z)
+}
+for(let index=0;index<7;index++) {
+  const x=-117+index*3.4
+  box(porch,'campSteel',x,6.3,16.3,.06,1.65,.06)
+  mesh(porch,'campSteel',new CylinderGeometry(.08,.32,.23,12),x,5.37,16.3)
+  mesh(porch,'campLight',new CylinderGeometry(.24,.25,.035,12),x,5.25,16.3)
+}
+batch(porch)
+await exportScene('camp-north-end-overlay',campExterior)
+const campGrounds=makeGroup('Grounds',campExterior)
+box(campGrounds,'campPaving',-10,-.18,0,255,.35,97)
+box(campGrounds,'road',-9,-.015,45,254,.06,11)
+box(campGrounds,'campBrick',-120,-.035,11,7,.11,36)
+for(const [index,[x,z,height]] of [[-108,32,5.5],[-72,-29,6.5],[-40,33,5.8],[8,34,6.4],[54,-28,7],[92,31,5.5]].entries()) tree(campGrounds,x,z,height,index)
+batch(campGrounds)
+await exportScene('camp-north-end',campExterior)
+
+const campOffice=new Scene()
+const officeShell=makeGroup('Interior_Shell',campOffice)
+campSlab(officeShell,'concrete',campGround.perimeter,0)
+for(const [x,z,w,d] of campGround.walls) {
+  const finish=(x>0 && z<1) || z<-15 ? 'campNavy' : 'campWhite'
+  box(officeShell,finish,x,1.57,z,w,3.14,d)
+  box(officeShell,'campSteel',x,.055,z,w+.018,.11,d+.018)
+}
+const [left,back]=campGround.perimeter[0], [right,front]=campGround.perimeter[2]
+for(const x of [left,right]) {
+  box(officeShell,'campBrick',x,.6,0,.25,1.2,campGround.depth)
+  box(officeShell,'campWhite',x,4.7,0,.24,1.3,campGround.depth)
+  box(officeShell,'campBrick',x,7.02,0,.24,1.5,campGround.depth)
+  for(let index=0;index<15;index++) {
+    const z=back+1.44+index*2.65
+    box(officeShell,'campGlass',x,2.79,z,.13,3.2,2.52)
+    box(officeShell,'campGlass',x,5.92,z,.12,1.08,2.52)
+    box(officeShell,'campSteel',x,3.95,z-1.31,.23,5.65,.15)
+    box(officeShell,'campSteel',x,2.88,z,.2,.08,2.57)
+  }
+}
+for(const z of [back,front]) {
+  box(officeShell,'campWhite',0,4.68,z,campGround.width,1.1,.24)
+  box(officeShell,'campBrick',0,7.1,z,campGround.width,1.48,.24)
+  for(let index=0;index<12;index++) {
+    const x=left+1.45+index*2.75
+    box(officeShell,'campGlass',x,2.38,z,2.57,4.28,.12)
+    box(officeShell,'campGlass',x,5.92,z,2.57,1.2,.1)
+    box(officeShell,'campSteel',x-1.34,3.98,z,.16,5.64,.24)
+  }
+}
+batch(officeShell)
+
+const overhead=makeGroup('Roof_Structure',campOffice)
+for(let index=0;index<8;index++) {
+  const z=back+2.5+index*5.05
+  const frame=makeGroup('Timber_Truss',overhead)
+  truss(frame,0,0,campGround.width,6.4,8.6)
+  batch(frame)
+  frame.rotation.y=Math.PI/2
+  frame.position.z=z
+  for(const x of [-10.2,10.2]) {
+    box(overhead,'campSteel',x,3.17,z,.3,6.36,.3)
+  }
+  for(const x of [-9,0,9]) {
+    box(overhead,'campSteel',x,5.46,z,.04,1.58,.04)
+    mesh(overhead,'campSteel',new CylinderGeometry(.15,.36,.23,16),x,4.65,z)
+    mesh(overhead,'campLight',new CylinderGeometry(.28,.29,.033,16),x,4.53,z)
+  }
+}
+const ceiling=makeGroup('Ceiling',campOffice)
+box(ceiling,'ceiling',0,8.67,0,campGround.width,.18,campGround.depth)
+for(const x of [-6,6]) mesh(overhead,'metal',new CylinderGeometry(.42,.42,39.4,14).rotateX(Math.PI/2),x,7.42,0)
+batch(overhead)
+
+function campFurniture(parent,plan) {
+  const group=makeGroup('Furniture',parent)
+  function chair(x,z,side,finish='campBlue') {
+    box(group,finish,x,.46,z,.49,.12,.48)
+    box(group,finish,x,.74,z+side*.19,.47,.47,.10)
+    box(group,'campSteel',x,.24,z,.08,.44,.09)
+    box(group,'campSteel',x,.07,z,.42,.075,.41)
+  }
+  for(const [kind,x,z,direction] of plan.furniture) {
+    if(kind==='lounge') {
+      chair(x-.55,z,direction,'campSeat')
+      chair(x+.55,z,direction,'campSeat')
+      box(group,'campOak',x,.33,z-.51*direction,.83,.075,.42)
+    } else if(kind==='island') {
+      box(group,'campNavy',x,.49,z,2.12,.98,.84)
+      box(group,'campOak',x,1.02,z,2.3,.085,1.1)
+    } else {
+      const bench=kind==='bench'
+      box(group,'campOak',x,.76,z,bench ? 2.68 : 1.16,.09,bench ? 1.24 : 2.25)
+      box(group,'campSteel',x,.35,z,.12,.7,bench ? .9 : 1.75)
+      for(const side of [-1,1]) for(const offset of [-.65,.65]) {
+        if(bench) {
+          chair(x+offset,z+side*.92,side)
+          box(group,'screen',x+offset,.99,z+side*.18,.44,.27,.049)
+          box(group,'campSteel',x+offset,.86,z+side*.18,.086,.15,.09)
+        } else chair(x+side*.82,z+offset,1)
+      }
+    }
+  }
+  batch(group)
+}
+
+campFurniture(campOffice,campGround)
+const mezzDeck=makeGroup('Mezzanine',campOffice)
+mezzDeck.position.y=campMezzanine.elevation
+campSlab(mezzDeck,'campRug',campMezzanine.perimeter,.014)
+for(let index=0;index<campMezzanine.perimeter.length;index++) {
+  const [ax,az]=campMezzanine.perimeter[index], [bx,bz]=campMezzanine.perimeter[(index+1)%campMezzanine.perimeter.length]
+  campBeam(mezzDeck,'campSteel',[ax,-.15,az],[bx,-.15,bz],.28)
+  campBeam(mezzDeck,'campWhite',[ax,1.07,az],[bx,1.07,bz],.056)
+  campBeam(mezzDeck,'campWhite',[ax,.57,az],[bx,.57,bz],.041)
+  const posts=Math.ceil(Math.hypot(bx-ax,bz-az)/1.04)
+  for(let post=0;post<posts;post++) {
+    const t=post/posts
+    box(mezzDeck,'campWhite',ax+(bx-ax)*t,.53,az+(bz-az)*t,.045,1.075,.045)
+  }
+}
+batch(mezzDeck)
+campFurniture(mezzDeck,campMezzanine)
+
+const amenities=makeGroup('Center_Stage_and_Pub',campOffice)
+const stair=campGround.features.find(feature=>feature.kind==='stairs').bounds
+for(let step=0;step<8;step++) {
+  const [x,z,w,d]=stair
+  const height=(8-step)*campMezzanine.elevation/8
+  box(amenities,'campOak',x+(step-3.5)*w/8,height/2,z,w/8+.006,height,d)
+  if(step%2===0) box(amenities,'campBlue',x+(step-3.5)*w/8,height+.07,z-.66,.27,.14,1.75)
+}
+const [stageX,stageZ,stageW,stageD]=campGround.features.find(feature=>feature.kind==='platform').bounds
+box(amenities,'campOak',stageX,.15,stageZ,stageW,.3,stageD)
+box(amenities,'campNavy',stageX,1.8,stageZ-stageD/2,stageW,3.6,.19)
+box(amenities,'campStageScreen',stageX,2.03,stageZ-stageD/2+.13,3.62,1.89,.12)
+const [barX,barZ,barW,barD]=campGround.features.find(feature=>feature.kind==='bar').bounds
+box(amenities,'campNavy',barX,.52,barZ,barW,1.04,barD)
+box(amenities,'campOak',barX,1.09,barZ,barW+.12,.095,barD+.18)
+for(const dz of [-1.6,-.55,.55,1.6]) {
+  mesh(amenities,'campSeat',new CylinderGeometry(.21,.23,.09,14),barX+.77,.73,barZ+dz)
+  mesh(amenities,'campSteel',new CylinderGeometry(.045,.09,.67,10),barX+.77,.34,barZ+dz)
+}
+batch(amenities)
+await exportScene('camp-north-end-suite-310',campOffice)

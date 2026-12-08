@@ -10,6 +10,8 @@ export function mergeCatalog(catalog, bundled) {
   const isActive = item => (item.propertyId ?? item.id)!=='harris-corners-three'
   const properties=catalog.properties.filter(isActive)
   if (!properties.length) return bundled
+  const localModel=bundled.properties.find(property=>property.id==='camp-north-end')
+  if (localModel && !properties.some(property=>property.id===localModel.id)) properties.push(localModel)
   const bundledProperties = new Map(bundled.properties.map(property=>[property.id,property]))
   return {
     ...catalog,

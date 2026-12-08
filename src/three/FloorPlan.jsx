@@ -40,6 +40,13 @@ function PlanFixtures({layout}) {
         <rect className="plan-furniture" x="-.4" y={-facing*.53-.22} width=".8" height=".44" rx=".08"/>
       </> : <rect className="plan-furniture" x="-1.12" y="-.45" width="2.24" height=".9" rx=".1"/>}
     </g>)}
+    {layout.features?.map(({kind,bounds:[x,z,w,d]})=><g key={kind} className="plan-core">
+      <rect x={x-w/2} y={z-d/2} width={w} height={d}/>
+      {kind==='stairs' && <path d={Array.from({length:7},(_,index)=>{
+        const step=x-w/2+(index+1)*w/8
+        return `M ${step} ${z-d/2} V ${z+d/2}`
+      }).join(' ')}/>}
+    </g>)}
     {layout.stairCenters.map(x=><g key={x} className="plan-core" transform={`translate(${x} -3.15)`}>
       <rect x="-.675" width="1.35" height="2.32"/>
       <path d={Array.from({length:7},(_,index)=>`M -.675 ${(index+1)*.29} H .675`).join(' ')}/>
@@ -60,6 +67,7 @@ export default function FloorPlan({level,selected,onSelect,layout}) {
   const changeZoom = direction => setView(current=>({...current,zoom:Math.min(4,Math.max(1,current.zoom+direction*.35))}))
   const fullWidth = layout ? layout.width+6 : 20
   const fullHeight = layout ? layout.depth+6 : 16
+  const [centerX,centerY]=layout?.center ?? [0,0]
   const width = fullWidth/view.zoom
   const height = fullHeight/view.zoom
 
@@ -83,7 +91,7 @@ export default function FloorPlan({level,selected,onSelect,layout}) {
 
   return <section className="floor-plan" aria-label={`Interactive conceptual plan of floor ${level}`}>
     <FloorViewToolbar name="floor plan" onZoom={changeZoom} onReset={()=>setView(home)} atMin={view.zoom<=1} atMax={view.zoom>=4}/>
-    <svg ref={drawing} tabIndex={0} viewBox={`${view.x-width/2} ${view.y-height/2} ${width} ${height}`}
+    <svg ref={drawing} tabIndex={0} viewBox={`${centerX+view.x-width/2} ${centerY+view.y-height/2} ${width} ${height}`}
       aria-label="Floor plan. Select a room, drag to pan, and scroll or pinch to zoom."
       onKeyDown={event=>{
         if (event.key==='+' || event.key==='=') changeZoom(1)
@@ -140,7 +148,7 @@ export default function FloorPlan({level,selected,onSelect,layout}) {
         {(layout?.walls ?? fixedWalls.slice(4)).map(([x,y,w,d])=><rect key={`${x}:${y}`} x={x-w/2} y={y-d/2} width={w} height={d} className="plan-partition"/>)}
         {layout && <g className="plan-service-detail">
           <polygon points={layout.perimeter.map(point=>point.join(",")).join(" ")} className="plan-glazing"/>
-          {layout.doors.map(([x,z,direction])=><path key={`${x}:${z}`} className="plan-door"
+          {layout.doors.map(([x,z,direction,angle=0])=><path key={`${x}:${z}`} className="plan-door" transform={angle ? `rotate(${angle} ${x} ${z})` : undefined}
             d={`M ${x-.65} ${z} v ${1.3*direction} a 1.3 1.3 0 0 ${direction<0 ? 1 : 0} 1.3 ${-1.3*direction}`}/>)}
         </g>}
         {!layout && <>
